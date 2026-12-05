@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>WALL-E Level Viewer</title>
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+
+    <div id="panel">
+      <h1>WALL-E Level Viewer</h1>
+
+      <label for="level">Level:</label>
+      <select id="level" disabled></select>
+
+      <div id="status" role="status"></div>
+      <button type="button" id="openSetup" hidden title="Extract the levels again, or from another game folder">Level files…</button>
+
+      <div class="row">
+        <label><input type="checkbox" id="showGeometry" checked /> Show meshes</label>
+        <label><input type="checkbox" id="showSurfaces" checked /> Show surfaces</label>
+        <label title="The level's sky (its Warp_Z nodes). The game draws it around the camera; at its stored place it covers part of the level."><input type="checkbox" id="showSky" /> Show sky</label>
+        <label class="slider">Opacity <input type="range" id="opacity" min="0.1" max="1" step="0.05" value="1" /></label>
+      </div>
+      <div class="row">
+        <label for="colour">Colour</label>
+        <select id="colour">
+          <option value="texture" selected>Textures</option>
+          <option value="plain">Plain</option>
+          <option value="object">By object</option>
+          <option value="material">Material colour</option>
+        </select>
+        <button type="button" id="fit">Fit view</button>
+      </div>
+      <div class="row">
+        <label><input type="checkbox" id="showCollision" /> Show collision</label>
+        <label class="slider">Opacity <input type="range" id="collisionOpacity" min="0.1" max="1" step="0.05" value="0.6" /></label>
+      </div>
+      <div id="collisionOptions" class="kinds" hidden></div>
+      <div class="row">
+        <label><input type="checkbox" id="showSplines" checked /> Show splines</label>
+        <label><input type="checkbox" id="showMarkers" /> Show lights and effects</label>
+      </div>
+      <div id="markerKinds" class="kinds" hidden></div>
+      <div class="row">
+        <label><input type="checkbox" id="showTriggers" checked /> Show trigger boxes</label>
+      </div>
+      <label for="triggerFilter">Filter triggers:</label>
+      <input type="search" id="triggerFilter" placeholder="e.g. CO_P_01, SWITCH4, NOSKIP"
+        title="Words in one part must all match; commas separate alternatives. It searches names, missions, cutscenes and movies, noskip, required, optional and the property text." />
+      <div class="row buttons">
+        <button type="button" id="showAll">Show all</button>
+        <button type="button" id="hideAll">Hide all</button>
+        <button type="button" id="expandAll">Expand all</button>
+        <button type="button" id="collapseAll">Collapse all</button>
+      </div>
+      <div id="legend"></div>
+
+      <details id="missing">
+        <summary>Not drawn yet</summary>
+        <ul id="missingList"></ul>
+      </details>
+
+      <details id="bookmarks">
+        <summary>Camera bookmarks</summary>
+        <div class="row">
+          <input type="text" id="bookmarkName" maxlength="60" placeholder="Name (optional)" aria-label="Bookmark name" />
+          <button type="button" id="bookmarkSave">Save view</button>
+        </div>
+        <ol id="bookmarkList"></ol>
+        <p id="bookmarkMessage" class="note" role="status"></p>
+      </details>
+
+      <details id="keys">
+        <summary>Keys</summary>
+        <div class="keyRow"><span>Fly mode</span><kbd id="flyKeyName"></kbd><button type="button" id="flyKeyChange">Change</button></div>
+        <div class="keyRow"><span>Hide interface</span><kbd id="hideKeyName"></kbd><button type="button" id="hideKeyChange">Change</button></div>
+        <p class="note">In fly mode: W, A, S, D move, E and Q go up and down, the mouse looks around, the wheel sets the speed; the fly key or Escape leaves it.</p>
+        <p id="keyMessage" class="note" role="status"></p>
+      </details>
+
+      <details id="local">
+        <summary>Load local files instead</summary>
+        <p>Pick the extractor's output folder, or single level files. Nothing is uploaded.</p>
+        <label>Folder <input type="file" id="folderInput" webkitdirectory multiple /></label>
+        <label>Files <input type="file" id="fileInput" accept=".json,application/json" multiple /></label>
+      </details>
+    </div>
+
+    <div id="info" hidden>
+      <button type="button" id="infoClose" title="Close">×</button>
+      <div id="infoBody"></div>
+    </div>
+
+    <div id="bottomBar">
+      <div id="hint"></div>
+
+      <div id="readout" aria-live="off">
+        <div id="measureBox" hidden>
+          <div id="measureLines"></div>
+          <button type="button" id="measureClear">Clear (Esc)</button>
+        </div>
+        <div id="cursorLine"></div>
+        <div id="cameraLine"></div>
+      </div>
+    </div>
+
+    <div id="flyBadge" hidden><span id="crosshair"></span><div id="flyLabel">Fly mode</div></div>
+
+    <div id="setup" hidden>
+      <div id="setupBox" role="dialog" aria-modal="true" aria-labelledby="setupTitle">
+        <h2 id="setupTitle">Extract the levels</h2>
+        <p id="setupReason" class="note"></p>
+        <p>The viewer reads the level packs of your WALL-E (PC) install and writes one file per level for itself.
+          The game is only read, never changed; nothing leaves this computer.</p>
+        <dl id="setupFacts"></dl>
+        <div class="row buttons">
+          <button type="button" id="setupPickGame">Choose the WORLD folder…</button>
+          <button type="button" id="setupClearGame" hidden>Remove the game folder</button>
+          <button type="button" id="setupPickPsp">Add the PSP's folder…</button>
+          <button type="button" id="setupClearPsp" hidden>Remove the PSP's folder</button>
+          <button type="button" id="setupPickLevels">Another folder for the level files…</button>
+        </div>
+        <div id="setupProgress" hidden>
+          <progress id="setupBar" max="1" value="0"></progress>
+          <div id="setupProgressText"></div>
+        </div>
+        <p id="setupMessage" role="status"></p>
+        <ul id="setupFailed"></ul>
+        <div class="row buttons">
+          <button type="button" id="setupExtract">Extract levels</button>
+          <button type="button" id="setupCancel" hidden>Cancel</button>
+          <button type="button" id="setupClose">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="notice" hidden>
+      <div id="noticeBox" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+        <h2 id="noticeTitle"></h2>
+        <div id="noticeBody"></div>
+        <div class="row buttons">
+          <button type="button" id="noticeOk"></button>
+          <button type="button" id="noticeCancel">Cancel</button>
+        </div>
+        <p class="note">This note comes up until you go ahead once. The Keys section of the panel explains it again.</p>
+      </div>
+    </div>
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

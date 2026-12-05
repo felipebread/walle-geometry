@@ -1,0 +1,73 @@
+/** Where level files come from: the level folder the app was opened with (walle://app/levelData/), or files picked on this computer.
+ *  Either way the files stay on this computer. */
+
+export interface LevelEntry {
+  name: string;
+  /** In-game titles of the levels in this pack, when the manifest names them. */
+  titles?: string[];
+  /** Story position from the manifest; entries without one sort after those with one. */
+  order?: number;
+  /** The game build the level came from; PSP levels are listed as NAME.PSP beside the PC level of that name. */
+  platform?: "pc" | "psp";
+  /** The text of the level file. */
+  load(): Promise<string>;
+}
+
+const INDEX_FILES = new Set(["manifest.json", "coverage.json"]);
+
+interface Manifest {
+  walle_geo_manifest: number;
+  levels: Record<string, { file: string; titles?: unknown; order?: unknown; platform?: unknown }>;
+}
+
+/** Levels listed by `levelData/manifest.json` of the app's level folder. Empty when there is none. */
+export async function serverLevels(base = "levelData/"): Promise<LevelEntry[]> {
+  let manifest: Manifest;
+  try {
+    const response = await fetch(base + "manifest.json", { cache: "no-store" });
+    if (!response.ok) return [];
+    manifest = (await response.json()) as Manifest;
+  } catch {
+    return []; // opened from disk, or no server: local files remain available
+  }
+  if (manifest?.walle_geo_manifest !== 1 || typeof manifest.levels !== "object" || manifest.levels === null) return [];
+  return Object.keys(manifest.levels).sort().map((name) => ({
+    name,
+    titles: titleList(manifest.levels[name].titles),
+    order: typeof manifest.levels[name].order === "number" ? manifest.levels[name].order as number : undefined,
+    platform: manifest.levels[name].platform === "psp" ? "psp" : undefined,
+    async load() {
+      const response = await fetch(base + encodeURIComponent(manifest.levels[name].file), { cache: "no-store" });
+      if (!response.ok) throw new Error(`The level file for ${name} could not be read (HTTP ${response.status}).`);
+      return response.text();
+    },
+  }));
+}
+
+function titleList(value: unknown): string[] | undefined {
+  return Array.isArray(value) && value.every((title) => typeof title === "string") && value.length > 0 ? value : undefined;
+}
+
+/** The text of the level list: "Work Day / Restoring Order (CO_PLANT)", or the pack name alone. */
+export function entryText(entry: LevelEntry): string {
+  return entry.titles?.length ? `${entry.titles.join(" / ")} (${entry.name})` : entry.name;
+}
+
+/** Story order first (as the manifest gives it), then the remaining packs by name. */
+export function sortEntries(entries: LevelEntry[]): LevelEntry[] {
+  return [...entries].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name));
+}
+
+/** Levels among files picked by the user (one file, several, or a whole output folder). From a
+ *  folder only the files directly in it count: a subfolder may hold older copies of the same levels. */
+export function localLevels(files: Iterable<File>): LevelEntry[] {
+  const entries = new Map<string, LevelEntry>();
+  for (const file of files) {
+    const lower = file.name.toLowerCase();
+    if (!lower.endsWith(".json") || INDEX_FILES.has(lower)) continue;
+    if (file.webkitRelativePath.split("/").length > 2) continue; // "folder/sub/NAME.json"
+    const name = file.name.slice(0, -".json".length);
+    entries.set(name, { name, platform: /\.psp$/i.test(name) ? "psp" : undefined, load: () => file.text() });
+  }
+  return [...entries.values()].sort((a, b) => a.name.localeCompare(b.name));
+}

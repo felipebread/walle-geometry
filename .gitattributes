@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.ico binary
+# Third-party licences: kept byte for byte, and not counted in the repository's languages
+licenses/** -text linguist-vendored

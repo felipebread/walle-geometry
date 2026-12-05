@@ -1,0 +1,28 @@
+# Game data and anything extracted from it
+/levelData/
+/level_data/
+/local/
+local.config.json
+*.[dD][pP][cC]
+*.[dD][pP][pP]
+*.[dD][pP][sS]
+*.[tT][sS][cC]
+
+# Build output, installers and caches
+/release-*/
+node_modules/
+dist/
+/viewer/desktop-dist/
+/viewer/out/
+*.[eE][xX][eE]
+__pycache__/
+*.py[cod]
+.venv/
+*.log
+
+# Editor and OS files
+.vscode/
+.vs/
+.idea/
+Thumbs.db
+.DS_Store

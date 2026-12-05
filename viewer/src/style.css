@@ -1,0 +1,486 @@
+/* Layout: a dark full-window 3D view with one floating panel. */
+:root {
+  --background: #1a1a1a;
+  --panel: rgba(8, 8, 8, 0.88);
+  --text: #f2f2f2;
+  --muted: #b9b9b9;
+  --status: #7cfc7c;
+  --problem: #ffb86b;
+  --line: #3a3a3a;
+  color-scheme: dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--background);
+  color: var(--text);
+  font: 13px/1.4 system-ui, "Segoe UI", Arial, sans-serif;
+}
+
+#view {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+#panel {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  width: 300px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 60px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#panel h1 {
+  margin: 0 0 10px;
+  font-size: 15px;
+}
+
+#panel select,
+#panel button,
+#panel input[type="file"] {
+  font: inherit;
+}
+
+#level {
+  display: block;
+  min-width: 150px;
+  max-width: 100%;
+  margin: 2px 0 8px;
+}
+
+#status {
+  margin-bottom: 8px;
+  color: var(--status);
+  font-weight: 600;
+  white-space: pre-line;
+}
+
+#status.problem {
+  color: var(--problem);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 6px 0;
+}
+
+.row label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  margin: 0 0 6px 22px;
+}
+
+.kinds[hidden] {
+  display: none;
+}
+
+.kinds label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.kinds .break {
+  flex-basis: 100%;
+  height: 0;
+}
+
+.kinds .swatch {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.slider input {
+  width: 110px;
+}
+
+details {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+}
+
+summary {
+  cursor: pointer;
+}
+
+details p {
+  margin: 6px 0;
+}
+
+details label {
+  display: block;
+  margin: 6px 0;
+}
+
+#missingList {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+#flyBadge[hidden],
+#notice[hidden] {
+  display: none;
+}
+
+#crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  pointer-events: none;
+  background:
+    linear-gradient(#fff, #fff) center / 2px 14px no-repeat,
+    linear-gradient(#fff, #fff) center / 14px 2px no-repeat;
+  opacity: 0.8;
+}
+
+#flyLabel {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #b35c00;
+  color: #fff;
+  font-weight: bold;
+  pointer-events: none;
+}
+
+#setup[hidden],
+#setupProgress[hidden],
+#openSetup[hidden] {
+  display: none;
+}
+
+#setup {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#setupBox {
+  width: 560px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#setupBox h2 {
+  margin: 0 0 8px;
+  font-size: 1.15em;
+}
+
+#setupFacts {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 10px;
+  margin: 10px 0;
+}
+
+#setupFacts dt {
+  font-weight: bold;
+}
+
+#setupFacts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+#setupFacts .problem {
+  color: #ff9a6b;
+}
+
+#setupBar {
+  width: 100%;
+}
+
+#setupFailed {
+  margin: 4px 0;
+  padding-left: 18px;
+  color: #ff9a6b;
+}
+
+#openSetup {
+  margin: 4px 0 6px;
+}
+
+#notice {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+#noticeBox {
+  width: 420px;
+  max-width: calc(100vw - 32px);
+  padding: 16px 18px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#noticeBox h2 {
+  margin: 0 0 8px;
+  font-size: 1.1em;
+}
+
+#noticeBox ul {
+  margin: 6px 0;
+  padding-left: 18px;
+}
+
+/* The hint (left) and the readout (right) share the bottom edge. When the window is too narrow for both
+   side by side the readout moves above the hint instead of covering it. */
+#bottomBar {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  flex-wrap: wrap-reverse;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 6px 8px;
+  pointer-events: none; /* the empty part of the bar must not block the view */
+}
+
+#bottomBar > * {
+  pointer-events: auto;
+}
+
+#readout {
+  margin-left: auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+  font-variant-numeric: tabular-nums;
+}
+
+#measureBox {
+  margin-bottom: 6px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid #555;
+  color: #ffe14d;
+}
+
+#measureBox[hidden] {
+  display: none;
+}
+
+#measureBox button {
+  margin-top: 4px;
+}
+
+#bookmarks .row input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+}
+
+#bookmarkList {
+  margin: 6px 0 0;
+  padding-left: 22px;
+}
+
+#bookmarkList li {
+  margin: 2px 0;
+}
+
+#bookmarkList .go {
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+body.ui-hidden #readout,
+body.ui-hidden #panel,
+body.ui-hidden #info,
+body.ui-hidden #hint {
+  display: none;
+}
+
+.keyRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.keyRow span {
+  flex: 1;
+}
+
+.keyRow kbd {
+  min-width: 70px;
+  padding: 1px 6px;
+  border: 1px solid #666;
+  border-radius: 4px;
+  text-align: center;
+  font: inherit;
+}
+
+#keys .note {
+  margin: 6px 0 0;
+  opacity: 0.85;
+}
+
+#hint {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#triggerFilter {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin: 2px 0 6px;
+  font: inherit;
+}
+
+.buttons button {
+  font: inherit;
+}
+
+#legend {
+  max-height: 38vh;
+  overflow-y: auto;
+  margin: 6px 0;
+  padding: 4px 0;
+  border-top: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+}
+
+.legend-group > .legend-row {
+  font-weight: 600;
+}
+
+.legend-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1px 0;
+}
+
+.legend-entries {
+  margin-left: 18px;
+}
+
+.legend-row .name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.legend-row .twisty,
+.legend-row .focus {
+  border: 0;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  padding: 0 4px;
+  font: inherit;
+}
+
+.legend-row .swatch {
+  width: 11px;
+  height: 11px;
+  flex: none;
+  border-radius: 2px;
+}
+
+#info {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 340px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 60px);
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#infoClose {
+  float: right;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 18px;
+  cursor: pointer;
+}
+
+#info h2 {
+  margin: 0 0 8px;
+  font-size: 14px;
+}
+
+#info dl {
+  margin: 0;
+}
+
+#info dt {
+  color: var(--muted);
+  margin-top: 6px;
+}
+
+#info dd {
+  margin: 0;
+}
+
+#info .noskip {
+  color: var(--problem);
+  font-weight: 600;
+}
+
+#info pre {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  font: 12px/1.35 ui-monospace, Consolas, monospace;
+  color: var(--muted);
+}

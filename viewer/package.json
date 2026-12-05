@@ -1,0 +1,29 @@
+{
+  "name": "walle-level-viewer",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Desktop viewer for WALL-E (2008, PC) level files written by the extractor.",
+  "main": "desktop-dist/main.js",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && tsc -p tsconfig.desktop.json --noEmit && vite build",
+    "build:desktop": "tsc -p tsconfig.desktop.json",
+    "desktop": "npm run build && npm run build:desktop && electron .",
+    "package": "npm run build && npm run build:desktop && node desktop/package.ts",
+    "installer": "npm run package && node desktop/installer.ts",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.desktop.json --noEmit",
+    "test": "node -e \"require('node:fs').existsSync('tests') || (console.error('npm test: this copy of the source has no tests (the public source leaves them out).'), process.exit(1))\" && node --test \"tests/*.test.ts\""
+  },
+  "dependencies": {
+    "three": "0.187.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.0",
+    "@types/node": "26.6.6",
+    "@types/three": "0.187.0",
+    "electron": "45.2.1",
+    "typescript": "7.0.2",
+    "vite": "8.3.8"
+  }
+}
