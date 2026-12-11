@@ -239,6 +239,99 @@ details label {
   margin: 4px 0 6px;
 }
 
+#help[hidden] {
+  display: none;
+}
+
+/* Help: above everything else, the first-run screen included. */
+#help {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.6);
+}
+
+#helpBox {
+  display: flex;
+  flex-direction: column;
+  width: 760px;
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  box-sizing: border-box;
+  padding: 14px 18px 16px;
+  border-radius: 8px;
+  background: var(--panel);
+}
+
+#helpBox .helpHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+#helpBox h2 {
+  margin: 0;
+  font-size: 1.15em;
+}
+
+#helpClose {
+  font-size: 1.2em;
+  line-height: 1;
+  padding: 2px 8px;
+}
+
+#helpBody {
+  overflow-y: auto;
+  margin-top: 8px;
+  padding-right: 6px;
+  line-height: 1.45;
+}
+
+#helpBody:focus {
+  outline: none;
+}
+
+#helpBody h3 {
+  margin: 14px 0 6px;
+  font-size: 1.05em;
+}
+
+#helpBody h3:first-child {
+  margin-top: 4px;
+}
+
+#helpBody p,
+#helpBody ul {
+  margin: 6px 0;
+}
+
+#helpBody ul {
+  padding-left: 20px;
+}
+
+#helpBody table {
+  border-collapse: collapse;
+  margin: 6px 0;
+}
+
+#helpBody th,
+#helpBody td {
+  padding: 4px 10px 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  text-align: left;
+  vertical-align: top;
+}
+
+#helpBody code {
+  padding: 0 3px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
 #notice {
   position: absolute;
   inset: 0;

@@ -16,7 +16,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { CollisionScene } from "./collisionScene.ts";
 import { FlyCamera, isMoveKey, WheelSteps } from "./flyCamera.ts";
 import type { LevelScene } from "./levelScene.ts";
-import { isTextEntry } from "./shortcuts.ts";
+import { isTextEntry, opensWindowMenu } from "./shortcuts.ts";
 import type { ExtrasScene } from "./extrasScene.ts";
 import type { TriggerScene } from "./triggerScene.ts";
 
@@ -131,7 +131,14 @@ export class Viewer {
     this.fly = new FlyCamera(this.camera);
     this.fly.speed = DEFAULT_FLY_SPEED;
     window.addEventListener("keydown", (event) => {
-      if (!this.flying || isTextEntry(event.target as HTMLElement | null)) return;
+      if (!this.flying) return;
+      // A key the page does not take is passed on to the window, where Alt or F10 would open the menu bar; held
+      // back while flying (shortcuts.ts, opensWindowMenu).
+      if (opensWindowMenu(event)) {
+        event.preventDefault();
+        return;
+      }
+      if (isTextEntry(event.target as HTMLElement | null)) return;
       if (event.code === "Escape") {
         this.setFlying(false);
       } else if (isMoveKey(event.code)) {
@@ -139,7 +146,10 @@ export class Viewer {
         event.preventDefault();
       }
     });
-    window.addEventListener("keyup", (event) => this.held.delete(event.code));
+    window.addEventListener("keyup", (event) => {
+      this.held.delete(event.code);
+      if (this.flying && opensWindowMenu(event)) event.preventDefault(); // the menu bar opens when Alt is let go
+    });
     window.addEventListener("blur", () => this.held.clear());
     canvas.addEventListener("mousemove", (event) => {
       if (!this.flying || document.pointerLockElement !== canvas) return;

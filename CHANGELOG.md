@@ -92,3 +92,14 @@
 - Show all and Hide all in the trigger legend change only the entries the filter shows.
 - Measuring passes through collision kinds that are hidden.
 - Source comments no longer refer to the game's code or to unpublished documents. In this repository, `npm test` says that the tests are not included instead of passing with nothing run.
+
+## 1.1:
+
+- Added a menu bar, hidden until you press Alt, as in a browser.
+- **Help** > **How to use the viewer** (or F1) opens a help panel inside the viewer: how to extract and open levels, the features, the controls with your own keys, and troubleshooting. It works offline. Escape or F1 closes it.
+- **About** shows the version, the licences and the Electron and Chromium versions.
+- Alt, F10 and F1 can no longer be chosen as the fly or hide key. A saved key on one of them goes back to its default.
+- In fly mode, Alt and F10 don't open the menu bar, so they no longer end fly mode.
+- A first-time notice that comes up in fly mode (such as the one for hiding the interface) now ends fly mode first, so its buttons can be clicked.
+- The installer adds NSIS's licence to the program's `licenses` folder.
+- The help panel, the first-time notices and the setup screen keep the keyboard focus: Tab stays inside them, the viewer behind them can't be used while they are open, and the focus returns where it was when they close.

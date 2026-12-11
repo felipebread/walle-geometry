@@ -5,11 +5,12 @@
 import { isMoveKey } from "./flyCamera.ts";
 
 /** Keys the page needs for ordinary use: moving focus, activating buttons, scrolling the panel, the browser's
- *  and the window's own function keys. A shortcut on one of these would take it away everywhere. */
+ *  and the window's own function keys, the menu bar (Alt, F10) and Help (F1). A shortcut on one of these would
+ *  take it away everywhere. */
 const NEEDED_BY_THE_PAGE: ReadonlySet<string> = new Set([
   "Tab", "Enter", "NumpadEnter", "Space", "Backspace", "Delete",
   "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", "PageUp", "PageDown",
-  "F5", "F11", "F12", "ContextMenu", "MetaLeft", "MetaRight",
+  "F1", "F5", "F10", "F11", "F12", "ContextMenu", "MetaLeft", "MetaRight", "AltLeft", "AltRight",
 ]);
 
 /** Why a key cannot be chosen: "flying" (the fly keys and Escape), "page" (see above), or null when it can. */
@@ -43,6 +44,14 @@ export function resolveKeys(
   const fly = usable(saved.fly, "") ? saved.fly : defaults.fly;
   const hide = usable(saved.hide, fly) ? saved.hide : defaults.hide;
   return hide === fly ? { ...defaults } : { fly, hide };
+}
+
+/** True for a key press that opens the window's menu bar (desktop/menu.ts): Alt alone, Alt with another key
+ *  (Alt+H opens Help) and F10. Alt+F4 still closes the window. Fly mode holds these back, because the menu bar takes
+ *  the keyboard focus, and losing the focus ends the mouse capture and with it fly mode. */
+export function opensWindowMenu(event: { code: string; altKey: boolean }): boolean {
+  if (event.code === "AltLeft" || event.code === "AltRight" || event.code === "F10") return true;
+  return event.altKey && event.code !== "F4";
 }
 
 /** Input types that take typed text. A checkbox, slider, button or file chooser does not, so the shortcuts still work there. */

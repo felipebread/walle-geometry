@@ -4,7 +4,7 @@
 
 <p><strong>Data extractor and viewer for the DPC and DPP file formats used by WALL-E on PC and PSP, respectively.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
 
-<p>Current build: <code>Version 1.0-hotfix1</code></p>
+<p>Current build: <code>Version 1.1</code></p>
 
 <p>
 <a href="#usage">Usage</a> &nbsp;&middot;&nbsp;
@@ -54,8 +54,12 @@ The viewer shows a static representation of the level. Skinned objects appear in
 | Move in fly mode | **W/A/S/D**; **Q/E** down/up; move the mouse to look; use the wheel to change speed |
 | Hide or show the interface | **Right Shift** |
 | Measure between two points | **Ctrl+click** each point; **Esc** or **Clear** removes the measurement |
+| Open the help | **F1**, or **Help** in the menu bar (**Alt** shows it)|
+| Show the version and licences | **About** in the menu bar |
 
 The fly-mode and hide-interface keys can be changed under **Keys**. Use the trigger legend to filter, show or hide entries, and focus on a zone. **Camera bookmarks** saves views for the current level.
+
+While the help, a notice or the setup screen is open, **Tab** moves only between its own buttons and fields, and the focus returns where it was when it closes.
 
 ## Troubleshooting and uninstalling
 

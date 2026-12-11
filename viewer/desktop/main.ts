@@ -4,6 +4,8 @@
  *  --trigger LABEL (a trigger zone of that level to go to and show the details of),
  *  --self-check FILE.png (a test run: shows a level, saves a picture, checks the page's limits, quits).
  *
+ *  The menu bar (desktop/menu.ts) is hidden until Alt or F10: Help opens the page's Help panel, About a message box.
+ *
  *  The page gets no Node access, runs sandboxed, and can load only what desktop/files.ts allows. The first-run
  *  flow (desktop/setup.ts) answers its `walle://app/setup/...` requests here: the main process shows the folder
  *  dialogs and runs the Python extractor; the page only asks and shows the progress. */
@@ -12,6 +14,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { CONTENT_SECURITY_POLICY, parseArguments, resolveRequest, SCHEME, startUrl } from "./files.ts";
 import { levelDataFolder } from "./levelFolder.ts";
+import { aboutDetail, HELP_SCRIPT, menuTemplate, type MenuSummary } from "./menu.ts";
 import { permissionAllowed } from "./permissions.ts";
 import { selfCheck } from "./selfCheck.ts";
 import {
@@ -238,12 +241,35 @@ async function respond(request: Request): Promise<Response> {
   return new Response(null, { status: 404 });
 }
 
+/** Help: the page opens its own panel on this fixed event (desktop/menu.ts). */
+function openHelp(): void {
+  if (mainWindow && !mainWindow.isDestroyed()) void mainWindow.webContents.executeJavaScript(HELP_SCRIPT).catch(() => {});
+}
+
+function showAbout(): void {
+  const options = {
+    type: "info" as const, title: "About", message: windowTitle(), detail: aboutDetail(process.versions),
+    buttons: ["OK"], noLink: true,
+  };
+  void (mainWindow ? dialog.showMessageBox(mainWindow, options) : dialog.showMessageBox(options));
+}
+
+/** The application menu as `--self-check` compares it with the planned one. */
+function menuSummary(): MenuSummary[] {
+  return (Menu.getApplicationMenu()?.items ?? []).map((menu) => ({
+    label: menu.label,
+    items: (menu.submenu?.items ?? []).map((item) => ({ label: item.label, role: item.role ?? null })),
+  }));
+}
+
 function createWindow(): BrowserWindow {
   const window = new BrowserWindow({
     width: 1280,
     height: 800,
     title: windowTitle(),
     backgroundColor: "#1a1a1a",
+    // The menu bar stays hidden until Alt or F10, as in a browser (desktop/menu.ts).
+    autoHideMenuBar: true,
     show: false,
     webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, webSecurity: true, spellcheck: false },
   });
@@ -275,7 +301,7 @@ app.whenReady().then(async () => {
     callback({ cancel: !details.url.startsWith(`${SCHEME}:`) && !details.url.startsWith("devtools:") });
   });
   protocol.handle(SCHEME, respond);
-  if (app.isPackaged) Menu.setApplicationMenu(null);
+  Menu.setApplicationMenu(Menu.buildFromTemplate(menuTemplate(app.isPackaged, { help: openHelp, about: showAbout })));
   const window = createWindow();
   mainWindow = window;
   if (options.firstRunCheck) {
@@ -286,7 +312,7 @@ app.whenReady().then(async () => {
       checkPsp: options.firstRunPsp ? () => checkPspFolder(options.firstRunPsp!) : undefined,
     }));
   }
-  if (options.selfCheck) app.exit(await selfCheck(window, options.selfCheck, levelDir));
+  if (options.selfCheck) app.exit(await selfCheck(window, options.selfCheck, levelDir, { packaged: app.isPackaged, menu: menuSummary() }));
 });
 
 // Closing the window while the levels are being extracted: ask the extractor to stop after the level in progress

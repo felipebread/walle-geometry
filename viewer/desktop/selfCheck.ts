@@ -1,8 +1,11 @@
 /** `--self-check FILE.png`: proves the desktop window works without anyone looking at it.
  *  Waits for a level to be drawn, saves a picture of the window, then tries, from inside the page,
- *  to reach things the page must not reach. Prints one JSON line and returns the exit status. */
-import type { BrowserWindow } from "electron";
+ *  to reach things the page must not reach. Also checks the menu bar (only the planned menus, hidden until Alt)
+ *  that Help opens and closes and keeps Tab inside it, and that Alt shows the bar but is held back in fly mode. Prints one JSON line and
+ *  returns the exit status. */
+import type { BrowserWindow, WebContents } from "electron";
 import fs from "node:fs";
+import { expectedMenu, HELP_SCRIPT, menuProblems, type MenuSummary } from "./menu.ts";
 import { windowTitle } from "./version.ts";
 
 const FORBIDDEN = [
@@ -38,7 +41,96 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function selfCheck(window: BrowserWindow, picture: string, levelDir: string | null): Promise<number> {
+/** Run in the page after the Help event: is the panel open with text, and does its close button close it? */
+const HELP_PROBE = `(() => {
+  const help = document.getElementById("help");
+  const opened = !!help && !help.hidden;
+  const text = document.getElementById("helpBody")?.textContent ?? "";
+  document.getElementById("helpClose")?.click();
+  return { opened, characters: text.length, closed: !!help && help.hidden };
+})()`;
+
+/** The page's stored settings (src/main.ts, SETTINGS_KEY). */
+const PAGE_SETTINGS_KEY = "walle-level-viewer";
+
+/** Run in the page as if the user had pressed the fly key (the saved one, or the default F); a first-time notice is
+ *  confirmed with its button. */
+const FLY_START = `(() => {
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(${JSON.stringify(PAGE_SETTINGS_KEY)}) || "{}"); } catch {}
+  const code = typeof saved.flyKey === "string" ? saved.flyKey : "KeyF";
+  window.dispatchEvent(new KeyboardEvent("keydown", { code, key: code }));
+  if (!document.getElementById("notice").hidden) document.getElementById("noticeOk").click();
+  return code;
+})()`;
+const FLYING = `!document.getElementById("flyBadge").hidden && document.pointerLockElement === document.getElementById("view")`;
+
+async function press(page: WebContents, keyCode: string, modifiers: ("shift")[] = []): Promise<void> {
+  page.sendInputEvent({ type: "keyDown", keyCode, modifiers });
+  page.sendInputEvent({ type: "keyUp", keyCode, modifiers });
+  await sleep(400);
+}
+
+const FOCUS_IN_HELP = `document.getElementById("help").contains(document.activeElement)`;
+
+/** Help is a dialog: with real Tab and Shift+Tab presses the focus stays inside it, the panel behind it is inert, and
+ *  Escape closes it and gives the focus back to the control that had it (the level list). */
+async function helpFocusProbe(page: WebContents) {
+  page.focus();
+  const startFocused = await page.executeJavaScript(
+    `(() => { const list = document.getElementById("level"); list.focus(); return document.activeElement === list; })()`) as boolean;
+  await page.executeJavaScript(HELP_SCRIPT);
+  await sleep(300);
+  let tabStayed = true;
+  for (const modifiers of [[], [], [], ["shift"], ["shift"], ["shift"]] as ("shift")[][]) {
+    await press(page, "Tab", modifiers);
+    tabStayed &&= await page.executeJavaScript(FOCUS_IN_HELP) as boolean;
+  }
+  const panelInert = await page.executeJavaScript(`document.getElementById("panel").inert`) as boolean;
+  await press(page, "Escape");
+  const after = await page.executeJavaScript(`({ closed: document.getElementById("help").hidden,
+    back: document.activeElement === document.getElementById("level"), panel_usable: !document.getElementById("panel").inert })`) as
+    { closed: boolean; back: boolean; panel_usable: boolean };
+  return {
+    level_list_focused: startFocused, tab_stays_in_help: tabStayed, panel_inert_under_help: panelInert,
+    escape_closes: after.closed, focus_returned: after.back, panel_usable_after: after.panel_usable,
+  };
+}
+
+/** Alt as a real key press: it shows the menu bar when not flying, and is held back in fly mode, which stays on
+ *  (the menu bar would take the focus and end the mouse capture). Starting fly mode may mark its first-time notice
+ *  as seen in the page's stored settings, which the program shares with the person's own; they are put back. */
+async function menuBarProbe(window: BrowserWindow, page: WebContents) {
+  const saved = await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(PAGE_SETTINGS_KEY)})`) as string | null;
+  page.focus();
+  await press(page, "Alt");
+  const altShowsBar = window.isMenuBarVisible();
+  window.setMenuBarVisibility(false);
+  page.focus();
+  await sleep(300);
+  const flyKey = await page.executeJavaScript(FLY_START, true) as string;
+  await sleep(600);
+  const flyStarted = await page.executeJavaScript(FLYING) as boolean;
+  await press(page, "Alt");
+  const barHiddenWhileFlying = !window.isMenuBarVisible();
+  const stillFlying = await page.executeJavaScript(FLYING) as boolean;
+  await press(page, "Escape");
+  const flyLeft = !(await page.executeJavaScript(`!document.getElementById("flyBadge").hidden`) as boolean);
+  if (!flyLeft) await page.executeJavaScript("document.exitPointerLock()");
+  window.setMenuBarVisibility(false);
+  await page.executeJavaScript(saved === null
+    ? `localStorage.removeItem(${JSON.stringify(PAGE_SETTINGS_KEY)})`
+    : `localStorage.setItem(${JSON.stringify(PAGE_SETTINGS_KEY)}, ${JSON.stringify(saved)})`);
+  const restored = await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(PAGE_SETTINGS_KEY)})`) === saved;
+  return {
+    alt_shows_bar: altShowsBar, fly_key: flyKey, fly_started: flyStarted, alt_held_back_while_flying: barHiddenWhileFlying,
+    still_flying_after_alt: stillFlying, escape_leaves_fly_mode: flyLeft, page_settings_restored: restored,
+  };
+}
+
+export async function selfCheck(
+  window: BrowserWindow, picture: string, levelDir: string | null, menu: { packaged: boolean; menu: MenuSummary[] },
+): Promise<number> {
   const page = window.webContents;
   if (page.isLoading()) await new Promise<void>((resolve) => page.once("did-finish-load", () => resolve()));
   let status = "";
@@ -55,6 +147,11 @@ export async function selfCheck(window: BrowserWindow, picture: string, levelDir
   // `true`: the probe runs as if the user had clicked, which pointer capture needs.
   const permissions = await page.executeJavaScript(PERMISSION_PROBE, true) as
     { others: Record<string, string>; pointer: string; window_focused: boolean };
+  await page.executeJavaScript(HELP_SCRIPT);
+  const help = await page.executeJavaScript(HELP_PROBE) as { opened: boolean; characters: number; closed: boolean };
+  const helpFocus = await helpFocusProbe(page);
+  const menuFound = menuProblems(menu.menu, expectedMenu(menu.packaged));
+  const menuBar = await menuBarProbe(window, page);
   const result = {
     level_folder: levelDir,
     status,
@@ -68,8 +165,19 @@ export async function selfCheck(window: BrowserWindow, picture: string, levelDir
     window_title_ok: window.getTitle() === windowTitle(),
     other_permissions_denied: Object.values(permissions.others).every((state) => state === "denied" || state === "unknown name"),
     pointer_capture_granted: permissions.pointer === "granted",
+    packaged: menu.packaged,
+    menu: menu.menu,
+    menu_problems: menuFound,
+    menu_bar_hidden: window.isMenuBarAutoHide() && !window.isMenuBarVisible(),
+    help,
+    help_ok: help.opened && help.characters > 500 && help.closed,
+    help_focus: helpFocus,
+    help_focus_ok: Object.values(helpFocus).every((value) => value === true),
+    menu_bar: menuBar,
+    menu_bar_ok: Object.entries(menuBar).every(([name, value]) => name === "fly_key" || value === true),
   };
   process.stdout.write(JSON.stringify(result) + "\n");
   return result.drawn && result.nothing_reachable && !result.node_in_page && result.other_permissions_denied &&
-    result.pointer_capture_granted && result.window_title_ok ? 0 : 1;
+    result.pointer_capture_granted && result.window_title_ok && menuFound.length === 0 && result.menu_bar_hidden &&
+    result.help_ok && result.help_focus_ok && result.menu_bar_ok ? 0 : 1;
 }

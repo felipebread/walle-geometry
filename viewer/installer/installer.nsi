@@ -10,6 +10,9 @@
 ; writable. The uninstaller removes exactly the installed files and asks before deleting the extracted levels and
 ; the viewer's settings. Python is not installed here; the person installs it, and the installer only says so
 ; when it cannot find it.
+;
+; NSIS's own licence goes into the program's licenses folder beside the others (its uninstaller is NSIS code). It is
+; taken from the NSIS that builds the installer, so it is not in the program folder the release check reads.
 
 Unicode true
 ManifestDPIAware true
@@ -51,7 +54,7 @@ Var DesktopShortcutBefore
 !insertmacro MUI_PAGE_WELCOME
 
 !define MUI_LICENSEPAGE_TEXT_TOP "${APP_NAME} is in the public domain."
-!define MUI_LICENSEPAGE_TEXT_BOTTOM "The licences of Electron, Chromium and three.js are in the licenses folder of the installed program."
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "The licences of Electron, Chromium, NSIS and three.js are in the licenses folder of the installed program."
 !define MUI_LICENSEPAGE_BUTTON "$(^NextBtn)"
 !insertmacro MUI_PAGE_LICENSE "${PROGRAM_DIR}\LICENSE.txt"
 
@@ -166,6 +169,9 @@ Section "Install"
   ${EndIf}
 
   !include "${LISTS_DIR}\install-files.nsh"
+  SetOutPath "$INSTDIR\licenses"
+  File "/oname=NSIS-COPYING.txt" "${NSISDIR}\COPYING"
+  SetOutPath "$INSTDIR"
 
   WriteUninstaller "$INSTDIR\${UNINSTALL_EXE}"
   CreateShortcut "$SMPROGRAMS\${APP_NAME}.lnk" "$INSTDIR\${EXE_NAME}"
@@ -195,6 +201,7 @@ Section "Uninstall"
   ; Python writes this folder when the extractor is run by hand (the viewer runs it without). It holds nothing but
   ; compiled copies of the extractor, and it would keep the folders above it from being removed.
   RMDir /r "$INSTDIR\resources\extractor\walle_geo\__pycache__"
+  Delete "$INSTDIR\licenses\NSIS-COPYING.txt" ; before the list, which then removes the empty licenses folder
   !include "${LISTS_DIR}\uninstall-files.nsh"
   Delete "$INSTDIR\${UNINSTALL_EXE}"
   Delete "$SMPROGRAMS\${APP_NAME}.lnk"

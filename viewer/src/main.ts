@@ -9,6 +9,8 @@ import { describeLevel, describeTrigger, notDrawnYet } from "./summary.ts";
 import { describeSetup, isOtherSchema, isSetupStatus, type SetupStatus } from "./setupText.ts";
 import { describeShape, findTrigger, TriggerScene } from "./triggerScene.ts";
 import { keyName } from "./flyCamera.ts";
+import { HELP_EVENT, helpSections, inlineParts } from "./helpText.ts";
+import { Dialogs, tabTarget } from "./modal.ts";
 import { addBookmark, readBook, removeBookmark, type BookmarkBook } from "./bookmarks.ts";
 import { describeMeasurement, formatPoint, type Point } from "./measure.ts";
 import { checkKeyChoice, commandModifierHeld, isTextEntry, resolveKeys } from "./shortcuts.ts";
@@ -405,6 +407,38 @@ const keys = resolveKeys({ fly: settings.flyKey, hide: settings.hideKey }, { fly
 let choosing: "fly" | "hide" | null = null; // waiting for the next key press to set this shortcut
 const seen = { fly: settings.seenFlyNotice === true, hide: settings.seenHideNotice === true };
 
+// ----- Dialogs (src/modal.ts): the setup screen, the first-time notices and Help. While one is open, the rest of the
+// page is inert and Tab stays inside it; on closing, the focus goes back to where it was.
+const dialogs = new Dialogs<HTMLElement>(() => Array.from(document.body.children, (part) => part as HTMLElement));
+
+function showDialog(layer: HTMLElement): void {
+  const focused = document.activeElement instanceof HTMLElement && !layer.contains(document.activeElement)
+    ? document.activeElement : null;
+  layer.hidden = false;
+  dialogs.show(layer, focused);
+}
+
+function hideDialog(layer: HTMLElement): void {
+  layer.hidden = true;
+  dialogs.hide(layer)?.focus();
+}
+
+/** The controls Tab stops at in a dialog, in order: enabled and shown. */
+function tabStops(layer: HTMLElement): HTMLElement[] {
+  return Array.from(layer.querySelectorAll<HTMLElement>("button, input, select, textarea, a[href], [tabindex]"))
+    .filter((control) => control.tabIndex >= 0 && !control.matches(":disabled") && control.getClientRects().length > 0);
+}
+
+window.addEventListener("keydown", (event) => {
+  const top = dialogs.top;
+  if (event.code !== "Tab" || top === null || event.ctrlKey || event.altKey || event.metaKey) return;
+  const stops = tabStops(top);
+  const next = tabTarget(stops.length, stops.indexOf(document.activeElement as HTMLElement), event.shiftKey);
+  if (next === null) return; // the page's own order stays inside the dialog
+  event.preventDefault();
+  stops[next]?.focus();
+}, true); // before the other key handlers, which may stop at an open dialog
+
 // ----- First-time notices: before the first fly and the first hide, say what happens and how to get back.
 const notice = element<HTMLDivElement>("notice");
 let noticeAction: (() => void) | null = null;
@@ -412,18 +446,19 @@ let noticeAction: (() => void) | null = null;
 function closeNotice(confirmed: boolean): void {
   const action = noticeAction;
   noticeAction = null;
-  notice.hidden = true;
+  hideDialog(notice);
   if (confirmed) action?.(); // a click counts as the user's gesture, so the mouse capture is allowed
 }
 
 function showNotice(title: string, lines: string[], ok: string, action: () => void): void {
+  if (viewer.isFlying) viewer.setFlying(false); // the pointer comes back, so the notice's buttons can be clicked
   element<HTMLElement>("noticeTitle").textContent = title;
   const list = document.createElement("ul");
   list.append(...lines.map((line) => Object.assign(document.createElement("li"), { textContent: line })));
   element<HTMLElement>("noticeBody").replaceChildren(list);
   element<HTMLButtonElement>("noticeOk").textContent = ok;
   noticeAction = action;
-  notice.hidden = false;
+  showDialog(notice);
   element<HTMLButtonElement>("noticeOk").focus();
 }
 
@@ -515,11 +550,79 @@ window.addEventListener("blur", stopChoosing);
 const KEY_REFUSALS = {
   unknown: (_name: string) => "That key cannot be told apart from others; pick another key.",
   flying: (name: string) => `${name} is used while flying; pick another key.`,
-  page: (name: string) => `${name} is needed to use the page (moving between controls, activating them, scrolling); pick another key.`,
+  page: (name: string) => `${name} is needed to use the page or the window (moving between controls, activating them, ` +
+    `scrolling, the menu bar, Help); pick another key.`,
   other: (name: string) => `${name} is already the other shortcut; pick another key.`,
 } as const;
 
+// ----- Help: how to use the viewer (src/helpText.ts), opened by F1 or the menu bar's Help entry, which sends
+// HELP_EVENT from the main process. Built anew on each opening, so it shows the keys as they are now.
+const help = element<HTMLDivElement>("help");
+const helpBody = element<HTMLDivElement>("helpBody");
+
+function inlineText(text: string): Node[] {
+  return inlineParts(text).map((part) => part.style === "plain"
+    ? document.createTextNode(part.text)
+    : Object.assign(document.createElement(part.style === "bold" ? "strong" : "code"), { textContent: part.text }));
+}
+
+function renderHelp(): void {
+  const parts: HTMLElement[] = [];
+  const add = <K extends keyof HTMLElementTagNameMap>(tag: K, text?: string): HTMLElementTagNameMap[K] => {
+    const made = document.createElement(tag);
+    if (text !== undefined) made.append(...inlineText(text));
+    return made;
+  };
+  for (const section of helpSections(keys)) {
+    parts.push(add("h3", section.title));
+    for (const block of section.blocks) {
+      if (block.kind === "paragraph") {
+        parts.push(add("p", block.text));
+      } else if (block.kind === "list") {
+        const list = add("ul");
+        list.append(...block.items.map((item) => add("li", item)));
+        parts.push(list);
+      } else {
+        const table = add("table");
+        const head = add("tr");
+        head.append(...block.head.map((cell) => add("th", cell)));
+        table.append(head, ...block.rows.map((row) => {
+          const line = add("tr");
+          line.append(...row.map((cell) => add("td", cell)));
+          return line;
+        }));
+        parts.push(table);
+      }
+    }
+  }
+  helpBody.replaceChildren(...parts);
+}
+
+function openHelp(): void {
+  if (viewer.isFlying) viewer.setFlying(false); // the pointer comes back, so the panel can be scrolled and closed
+  stopChoosing();
+  renderHelp();
+  showDialog(help);
+  helpBody.scrollTop = 0;
+  helpBody.focus(); // arrow keys and Page Down scroll the text
+}
+
+function closeHelp(): void {
+  hideDialog(help);
+}
+
+window.addEventListener(HELP_EVENT, openHelp);
+element<HTMLButtonElement>("helpClose").addEventListener("click", closeHelp);
+help.addEventListener("click", (event) => { if (event.target === help) closeHelp(); }); // a click beside the panel
+
 window.addEventListener("keydown", (event) => {
+  if (!help.hidden) {
+    if (event.code === "Escape" || event.code === "F1") {
+      event.preventDefault();
+      if (!event.repeat) closeHelp();
+    }
+    return; // the panel is on top: no shortcuts behind it
+  }
   if (!notice.hidden) {
     if (event.code === "Escape") closeNotice(false);
     return; // Enter and Space reach the focused button
@@ -546,6 +649,11 @@ window.addEventListener("keydown", (event) => {
     choosing = null;
     showKeys();
     showFlyState(viewer.isFlying, viewer.isCaptured);
+    return;
+  }
+  if (event.code === "F1") { // also from a text field, as in other programs
+    event.preventDefault();
+    if (!event.repeat) openHelp();
     return;
   }
   if (event.repeat || isTextEntry(event.target as HTMLElement | null) || commandModifierHeld(event)) return;
@@ -751,14 +859,14 @@ async function refreshSetup(note?: string): Promise<void> {
 async function openSetup(reason = ""): Promise<void> {
   element<HTMLParagraphElement>("setupReason").textContent = reason;
   element<HTMLParagraphElement>("setupMessage").textContent = "";
-  setupBox.hidden = false;
+  showDialog(setupBox);
   await refreshSetup();
   setupTimer ??= window.setInterval(() => void refreshSetup(), 700);
   element<HTMLButtonElement>("setupPickGame").focus();
 }
 
 function closeSetup(): void {
-  setupBox.hidden = true;
+  hideDialog(setupBox);
   if (setupTimer !== null) window.clearInterval(setupTimer);
   setupTimer = null;
 }
