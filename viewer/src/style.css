@@ -7,6 +7,7 @@
   --status: #7cfc7c;
   --problem: #ffb86b;
   --line: #3a3a3a;
+  --ui-scale: 1; /* the interface size (Display), set by the page */
   color-scheme: dark;
 }
 
@@ -20,25 +21,55 @@ body {
   font: 13px/1.4 system-ui, "Segoe UI", Arial, sans-serif;
 }
 
+/* The interface size: CSS zoom on the boxes of the interface, never on the 3D view. Inside a zoomed box every length
+   is multiplied by the zoom, viewport units included, so a limit of "the window minus a margin" is written as the
+   window over the scale, minus the margin when the margin should grow with the zoom as well. */
+#panel,
+#info,
+#bottomBar,
+#flyLabel,
+#setupBox,
+#noticeBox,
+#helpBox {
+  zoom: var(--ui-scale);
+}
+
+/* The bottom row grows with the hint and measurements. Both panels scroll within the
+   remaining space and leave the camera target clear between them. */
+body {
+  display: grid;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
+}
+
 #view {
+  position: absolute;
+  inset: 0;
   display: block;
   width: 100%;
   height: 100%;
 }
 
-#panel {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  width: 300px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 60px);
+#panel,
+#info {
+  position: relative;
+  grid-area: 1 / 1;
+  align-self: start;
+  margin: 8px;
+  max-width: calc(50vw / var(--ui-scale) - 32px);
+  max-height: calc(100% - 16px);
+  min-width: 0;
+  overflow-wrap: anywhere;
   box-sizing: border-box;
   overflow-y: auto;
-  overflow-x: hidden;
   padding: 12px;
   border-radius: 8px;
   background: var(--panel);
+}
+
+#panel {
+  justify-self: start;
+  width: 300px;
+  overflow-x: hidden;
 }
 
 #panel h1 {
@@ -49,12 +80,13 @@ body {
 #panel select,
 #panel button,
 #panel input[type="file"] {
+  max-width: 100%;
   font: inherit;
 }
 
 #level {
   display: block;
-  min-width: 150px;
+  min-width: min(150px, 100%);
   max-width: 100%;
   margin: 2px 0 8px;
 }
@@ -79,6 +111,7 @@ body {
 }
 
 .row label {
+  max-width: 100%;
   display: inline-flex;
   align-items: center;
   gap: 5px;
@@ -115,6 +148,7 @@ body {
 
 .slider input {
   width: 110px;
+  min-width: 0;
 }
 
 details {
@@ -191,8 +225,8 @@ details label {
 
 #setupBox {
   width: 560px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
+  max-width: calc((100vw - 32px) / var(--ui-scale));
+  max-height: calc((100vh - 32px) / var(--ui-scale));
   overflow-y: auto;
   box-sizing: border-box;
   padding: 16px 18px;
@@ -258,8 +292,8 @@ details label {
   display: flex;
   flex-direction: column;
   width: 760px;
-  max-width: calc(100vw - 32px);
-  max-height: calc(100vh - 32px);
+  max-width: calc((100vw - 32px) / var(--ui-scale));
+  max-height: calc((100vh - 32px) / var(--ui-scale));
   box-sizing: border-box;
   padding: 14px 18px 16px;
   border-radius: 8px;
@@ -342,8 +376,11 @@ details label {
 }
 
 #noticeBox {
-  width: 420px;
-  max-width: calc(100vw - 32px);
+  width: 456px;
+  max-height: calc((100vh - 32px) / var(--ui-scale));
+  box-sizing: border-box;
+  overflow-y: auto;
+  max-width: calc((100vw - 32px) / var(--ui-scale));
   padding: 16px 18px;
   border-radius: 8px;
   background: var(--panel);
@@ -359,15 +396,13 @@ details label {
   padding-left: 18px;
 }
 
-/* The hint (left) and the readout (right) share the bottom edge. When the window is too narrow for both
-   side by side the readout moves above the hint instead of covering it. */
+/* Wrap the hint and readout within their own columns. In a short window a long
+   measurement can scroll without displacing the panels or covering the crosshair. */
 #bottomBar {
-  position: absolute;
-  left: 8px;
-  right: 8px;
-  bottom: 8px;
+  position: relative;
+  grid-area: 2 / 1;
+  margin: 0 8px 8px;
   display: flex;
-  flex-wrap: wrap-reverse;
   align-items: flex-end;
   justify-content: space-between;
   gap: 6px 8px;
@@ -376,12 +411,17 @@ details label {
 
 #bottomBar > * {
   pointer-events: auto;
+  min-width: 0;
+  max-height: calc(50vh / var(--ui-scale) - 16px);
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  box-sizing: border-box;
 }
 
 #readout {
   margin-left: auto;
-  max-width: 100%;
-  box-sizing: border-box;
+  flex: none;
+  max-width: 60%;
   padding: 6px 10px;
   border-radius: 8px;
   background: var(--panel);
@@ -435,13 +475,16 @@ body.ui-hidden #hint {
 
 .keyRow {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   margin: 4px 0;
 }
 
-.keyRow span {
+.keyRow span,
+.keyRow label {
   flex: 1;
+  margin: 0;
 }
 
 .keyRow kbd {
@@ -453,6 +496,7 @@ body.ui-hidden #hint {
   font: inherit;
 }
 
+#display .note,
 #keys .note {
   margin: 6px 0 0;
   opacity: 0.85;
@@ -477,7 +521,7 @@ body.ui-hidden #hint {
 }
 
 #legend {
-  max-height: 38vh;
+  max-height: calc(38vh / var(--ui-scale));
   overflow-y: auto;
   margin: 6px 0;
   padding: 4px 0;
@@ -526,17 +570,8 @@ body.ui-hidden #hint {
 }
 
 #info {
-  position: absolute;
-  top: 8px;
-  right: 8px;
+  justify-self: end;
   width: 340px;
-  max-width: calc(100vw - 16px);
-  max-height: calc(100vh - 60px);
-  box-sizing: border-box;
-  overflow-y: auto;
-  padding: 12px;
-  border-radius: 8px;
-  background: var(--panel);
 }
 
 #infoClose {

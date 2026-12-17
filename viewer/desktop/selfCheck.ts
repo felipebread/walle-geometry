@@ -1,7 +1,8 @@
 /** `--self-check FILE.png`: proves the desktop window works without anyone looking at it.
  *  Waits for a level to be drawn, saves a picture of the window, then tries, from inside the page,
  *  to reach things the page must not reach. Also checks the menu bar (only the planned menus, hidden until Alt)
- *  that Help opens and closes and keeps Tab inside it, and that Alt shows the bar but is held back in fly mode. Prints one JSON line and
+ *  that Help opens and closes and keeps Tab inside it, that the Display settings work (interface size keys, half-resolution
+ *  drawing, a buffer that follows the screen's pixel ratio), and that Alt shows the bar but is held back in fly mode. Prints one JSON line and
  *  returns the exit status. */
 import type { BrowserWindow, WebContents } from "electron";
 import fs from "node:fs";
@@ -65,7 +66,7 @@ const FLY_START = `(() => {
 })()`;
 const FLYING = `!document.getElementById("flyBadge").hidden && document.pointerLockElement === document.getElementById("view")`;
 
-async function press(page: WebContents, keyCode: string, modifiers: ("shift")[] = []): Promise<void> {
+async function press(page: WebContents, keyCode: string, modifiers: ("shift" | "control")[] = []): Promise<void> {
   page.sendInputEvent({ type: "keyDown", keyCode, modifiers });
   page.sendInputEvent({ type: "keyUp", keyCode, modifiers });
   await sleep(400);
@@ -95,6 +96,110 @@ async function helpFocusProbe(page: WebContents) {
     level_list_focused: startFocused, tab_stays_in_help: tabStayed, panel_inert_under_help: panelInert,
     escape_closes: after.closed, focus_returned: after.back, panel_usable_after: after.panel_usable,
   };
+}
+
+const DISPLAY_STATE = `(() => {
+  const canvas = document.getElementById("view");
+  const panel = document.getElementById("panel").getBoundingClientRect();
+  return { scale: getComputedStyle(document.documentElement).getPropertyValue("--ui-scale").trim(),
+    buffer: canvas.width, client: canvas.clientWidth, ratio: window.devicePixelRatio,
+    panelBottom: panel.bottom, panelRight: panel.right, innerHeight, innerWidth };
+})()`;
+
+interface DisplayState {
+  scale: string; buffer: number; client: number; ratio: number;
+  panelBottom: number; panelRight: number; innerHeight: number; innerWidth: number;
+}
+
+/** The Display settings in the real window: Ctrl+Plus, Ctrl+Minus and Ctrl+0 change the interface size and leave the
+ *  window's own zoom alone; performance mode halves the drawing buffer; the buffer follows the screen's pixel ratio
+ *  when it changes (the window's zoom factor changes it here); at the largest interface size the panel stays inside
+ *  the window and a real mouse click reaches a control in it. The page's stored settings are put back afterwards. */
+export async function displayProbe(page: WebContents) {
+  const saved = await page.executeJavaScript(`localStorage.getItem(${JSON.stringify(PAGE_SETTINGS_KEY)})`) as string | null;
+  const state = async () => await page.executeJavaScript(DISPLAY_STATE) as DisplayState;
+  const run = (code: string) => page.executeJavaScript(code, true);
+  const initial = await run(`({
+    open: document.getElementById("display").open,
+    size: document.getElementById("uiSize").value,
+    performance: document.getElementById("performance").checked
+  })`) as { open: boolean; size: string; performance: boolean };
+  const setDisplay = (open: boolean, size: string, performance: boolean) => run(`(() => {
+    document.getElementById("display").open = ${open};
+    const box = document.getElementById("performance");
+    if (box.checked !== ${performance}) box.click();
+    const size = document.getElementById("uiSize");
+    size.value = ${JSON.stringify(size)};
+    size.dispatchEvent(new Event("change"));
+  })()`);
+  try {
+    page.focus();
+    await run("document.activeElement?.blur?.()");
+    await setDisplay(true, "100", false);
+    const start = await state();
+    await press(page, "=", ["control"]);
+    const larger = (await state()).scale;
+    await press(page, "-", ["control"]);
+    await press(page, "-", ["control"]);
+    const smaller = (await state()).scale;
+    await press(page, "0", ["control"]);
+    const reset = (await state()).scale;
+    const windowZoomUntouched = page.getZoomFactor() === 1;
+
+    await run(`document.getElementById("performance").click()`);
+    await sleep(300);
+    const half = await state();
+    await run(`document.getElementById("performance").click()`);
+    await sleep(300);
+    const full = await state();
+
+    page.setZoomFactor(1.25);
+    await sleep(700);
+    const zoomed = await state();
+    page.setZoomFactor(1);
+    await sleep(500);
+
+    await run(`(() => { const size = document.getElementById("uiSize"); size.value = "200"; size.dispatchEvent(new Event("change")); })()`);
+    await sleep(300);
+    const largest = await state();
+    const target = await page.executeJavaScript(`(() => {
+      const box = document.getElementById("performance");
+      box.scrollIntoView({ block: "center" });
+      const r = box.getBoundingClientRect();
+      return { x: Math.round(r.left + r.width / 2), y: Math.round(r.top + r.height / 2) };
+    })()`) as { x: number; y: number };
+    await sleep(200);
+    page.sendInputEvent({ type: "mouseDown", x: target.x, y: target.y, button: "left", clickCount: 1 });
+    page.sendInputEvent({ type: "mouseUp", x: target.x, y: target.y, button: "left", clickCount: 1 });
+    await sleep(300);
+    const clicked = await page.executeJavaScript(`document.getElementById("performance").checked`) as boolean;
+
+    const ratio = (s: DisplayState) => Math.min(s.ratio, 2);
+    return {
+      ctrl_plus_makes_it_larger: larger === "1.1",
+      ctrl_minus_twice_makes_it_smaller: smaller === "0.9",
+      ctrl_0_resets_it: reset === "1",
+      window_zoom_untouched: windowZoomUntouched,
+      performance_halves_the_buffer: Math.abs(half.buffer - Math.floor(half.client * ratio(half) * 0.5)) <= 1 &&
+        half.buffer < full.buffer,
+      full_buffer_is_client_times_ratio: Math.abs(full.buffer - Math.floor(full.client * ratio(full))) <= 1,
+      buffer_follows_a_changed_pixel_ratio: zoomed.ratio !== start.ratio &&
+        Math.abs(zoomed.buffer - Math.floor(zoomed.client * ratio(zoomed))) <= 1,
+      largest_size_panel_inside_window: largest.scale === "2" && largest.panelBottom <= largest.innerHeight &&
+        largest.panelRight <= largest.innerWidth,
+      click_reaches_panel_at_largest_size: clicked,
+    };
+  } finally {
+    // Whatever happened above, the page goes back to the sizes it had and the person's stored settings are put back.
+    try {
+      page.setZoomFactor(1);
+      await setDisplay(initial.open, initial.size, initial.performance);
+    } finally {
+      await page.executeJavaScript(saved === null
+        ? `localStorage.removeItem(${JSON.stringify(PAGE_SETTINGS_KEY)})`
+        : `localStorage.setItem(${JSON.stringify(PAGE_SETTINGS_KEY)}, ${JSON.stringify(saved)})`);
+    }
+  }
 }
 
 /** Alt as a real key press: it shows the menu bar when not flying, and is held back in fly mode, which stays on
@@ -150,6 +255,7 @@ export async function selfCheck(
   await page.executeJavaScript(HELP_SCRIPT);
   const help = await page.executeJavaScript(HELP_PROBE) as { opened: boolean; characters: number; closed: boolean };
   const helpFocus = await helpFocusProbe(page);
+  const displayChecks = await displayProbe(page);
   const menuFound = menuProblems(menu.menu, expectedMenu(menu.packaged));
   const menuBar = await menuBarProbe(window, page);
   const result = {
@@ -173,11 +279,13 @@ export async function selfCheck(
     help_ok: help.opened && help.characters > 500 && help.closed,
     help_focus: helpFocus,
     help_focus_ok: Object.values(helpFocus).every((value) => value === true),
+    display: displayChecks,
+    display_ok: Object.values(displayChecks).every((value) => value === true),
     menu_bar: menuBar,
     menu_bar_ok: Object.entries(menuBar).every(([name, value]) => name === "fly_key" || value === true),
   };
   process.stdout.write(JSON.stringify(result) + "\n");
   return result.drawn && result.nothing_reachable && !result.node_in_page && result.other_permissions_denied &&
     result.pointer_capture_granted && result.window_title_ok && menuFound.length === 0 && result.menu_bar_hidden &&
-    result.help_ok && result.help_focus_ok && result.menu_bar_ok ? 0 : 1;
+    result.help_ok && result.help_focus_ok && result.display_ok && result.menu_bar_ok ? 0 : 1;
 }

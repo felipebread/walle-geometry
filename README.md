@@ -4,7 +4,7 @@
 
 <p><strong>Data extractor and viewer for the DPC and DPP file formats used by WALL-E on PC and PSP, respectively.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
 
-<p>Current build: <code>Version 1.1</code></p>
+<p>Current build: <code>Version 1.2</code></p>
 
 <p>
 <a href="#usage">Usage</a> &nbsp;&middot;&nbsp;
@@ -42,6 +42,15 @@ The viewer reads your game files without changing them and stores the extracted 
 - Filter triggers by names, missions, cutscenes and other properties; click a box for its details.
 - Measure distances, inspect coordinates and save camera bookmarks for each level.
 
+### Display
+
+Open **Display** in the side panel to adjust two settings. The viewer remembers both when you close it.
+
+- **Interface size** scales the panel, legend and text from 50% to 200%. The 3D view stays at the same zoom.
+- **Performance mode (half resolution)** draws the 3D view at half its usual width and height. Try it if moving around a level feels slow. The scene may look softer, but the controls and text stay sharp.
+
+### Level details
+
 The viewer shows a static representation of the level. Skinned objects appear in their rest pose and some surfaces are approximated; trigger and collision displays are aids for exploration, not guarantees of in-game behavior. Story scripts, when available alongside the game files, provide additional mission and cutscene information.
 
 ## Controls
@@ -53,6 +62,8 @@ The viewer shows a static representation of the level. Skinned objects appear in
 | Enter or leave fly mode | **F** (or **Esc** to leave) |
 | Move in fly mode | **W/A/S/D**; **Q/E** down/up; move the mouse to look; use the wheel to change speed |
 | Hide or show the interface | **Right Shift** |
+| Enlarge or shrink the interface | **Ctrl+Plus** / **Ctrl+Minus** |
+| Reset the interface to 100% | **Ctrl+0** |
 | Measure between two points | **Ctrl+click** each point; **Esc** or **Clear** removes the measurement |
 | Open the help | **F1**, or **Help** in the menu bar (**Alt** shows it)|
 | Show the version and licences | **About** in the menu bar |

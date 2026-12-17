@@ -103,3 +103,11 @@
 - A first-time notice that comes up in fly mode (such as the one for hiding the interface) now ends fly mode first, so its buttons can be clicked.
 - The installer adds NSIS's licence to the program's `licenses` folder.
 - The help panel, the first-time notices and the setup screen keep the keyboard focus: Tab stays inside them, the viewer behind them can't be used while they are open, and the focus returns where it was when they close.
+
+## 1.2:
+
+- Added **Display** settings. Choose one of nine interface sizes from 50% to 200% or use **Ctrl+Plus**, **Ctrl+Minus** and **Ctrl+0** to enlarge, shrink or reset the interface.
+- Added **Performance mode (half resolution)** to reduce the number of pixels drawn in the 3D view while keeping the interface sharp. The viewer remembers both Display settings.
+- Reduced the number of draw calls for collision outlines and transparent surfaces to make camera movement smoother.
+- The coordinate readout now shows the node ID when you point at a collision outline.
+- The 3D view now adjusts its resolution when you move the window between monitors with different display scaling.

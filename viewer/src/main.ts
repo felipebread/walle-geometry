@@ -11,6 +11,9 @@ import { describeShape, findTrigger, TriggerScene } from "./triggerScene.ts";
 import { keyName } from "./flyCamera.ts";
 import { HELP_EVENT, helpSections, inlineParts } from "./helpText.ts";
 import { Dialogs, tabTarget } from "./modal.ts";
+import {
+  DEFAULT_UI_SIZE, renderScaleOf, resolveUiSize, sizeCommand, stepUiSize, uiScaleOf, UI_SIZES,
+} from "./display.ts";
 import { addBookmark, readBook, removeBookmark, type BookmarkBook } from "./bookmarks.ts";
 import { describeMeasurement, formatPoint, type Point } from "./measure.ts";
 import { checkKeyChoice, commandModifierHeld, isTextEntry, resolveKeys } from "./shortcuts.ts";
@@ -162,6 +165,7 @@ interface Settings {
   level?: string; opacity?: string; colour?: string; collision?: boolean; collisionOpacity?: string; sky?: boolean;
   flyKey?: string; hideKey?: string; // KeyboardEvent.code values
   seenFlyNotice?: boolean; seenHideNotice?: boolean; // the first-time explanations were shown
+  uiScale?: number; performance?: boolean; // Display: the interface size in percent, and half-resolution drawing
   bookmarks?: BookmarkBook; // camera bookmarks by level
 }
 function readSettings(): Settings {
@@ -177,6 +181,7 @@ function saveSettings(): void {
       level: levelSelect.value, opacity: opacity.value, colour: colour.value,
       collision: showCollision.checked, collisionOpacity: collisionOpacity.value, sky: showSky.checked,
       flyKey: keys.fly, hideKey: keys.hide, seenFlyNotice: seen.fly, seenHideNotice: seen.hide,
+      uiScale: uiSize, performance: performanceMode,
       bookmarks: book,
     } satisfies Settings));
   } catch {
@@ -221,6 +226,7 @@ function selectTrigger(index: number | null): void {
   }
   infoBody.replaceChildren(title, list);
   info.hidden = false;
+  info.scrollTop = 0;
 }
 viewer.onPick = (index) => selectTrigger(index);
 let loads = 0;
@@ -407,6 +413,37 @@ const keys = resolveKeys({ fly: settings.flyKey, hide: settings.hideKey }, { fly
 let choosing: "fly" | "hide" | null = null; // waiting for the next key press to set this shortcut
 const seen = { fly: settings.seenFlyNotice === true, hide: settings.seenHideNotice === true };
 
+// ----- Display (src/display.ts): the interface size and the performance mode, both remembered. A saved size that is
+// not one of the choices falls back to 100 %.
+let uiSize = resolveUiSize(settings.uiScale);
+let performanceMode = settings.performance === true;
+const uiSizeSelect = element<HTMLSelectElement>("uiSize");
+const performanceBox = element<HTMLInputElement>("performance");
+uiSizeSelect.replaceChildren(...UI_SIZES.map((size) =>
+  Object.assign(document.createElement("option"), { value: String(size), textContent: `${size} %` })));
+
+function applyDisplay(): void {
+  document.documentElement.style.setProperty("--ui-scale", String(uiScaleOf(uiSize)));
+  uiSizeSelect.value = String(uiSize);
+  performanceBox.checked = performanceMode;
+  viewer.setRenderScale(renderScaleOf(performanceMode));
+}
+
+function setUiSize(size: number): void {
+  uiSize = size;
+  applyDisplay();
+  saveSettings();
+  viewer.requestRender();
+}
+
+uiSizeSelect.addEventListener("change", () => setUiSize(resolveUiSize(Number(uiSizeSelect.value))));
+performanceBox.addEventListener("change", () => {
+  performanceMode = performanceBox.checked;
+  applyDisplay();
+  saveSettings();
+});
+applyDisplay();
+
 // ----- Dialogs (src/modal.ts): the setup screen, the first-time notices and Help. While one is open, the rest of the
 // page is inert and Tab stays inside it; on closing, the focus goes back to where it was.
 const dialogs = new Dialogs<HTMLElement>(() => Array.from(document.body.children, (part) => part as HTMLElement));
@@ -459,7 +496,11 @@ function showNotice(title: string, lines: string[], ok: string, action: () => vo
   element<HTMLButtonElement>("noticeOk").textContent = ok;
   noticeAction = action;
   showDialog(notice);
-  element<HTMLButtonElement>("noticeOk").focus();
+  // In a short window, start at the instructions. Tab brings the actions into view.
+  const box = element<HTMLDivElement>("noticeBox");
+  box.scrollTop = 0;
+  if (box.scrollHeight > box.clientHeight) box.focus();
+  else element<HTMLButtonElement>("noticeOk").focus();
 }
 
 element<HTMLButtonElement>("noticeOk").addEventListener("click", () => closeNotice(true));
@@ -616,6 +657,14 @@ element<HTMLButtonElement>("helpClose").addEventListener("click", closeHelp);
 help.addEventListener("click", (event) => { if (event.target === help) closeHelp(); }); // a click beside the panel
 
 window.addEventListener("keydown", (event) => {
+  // Ctrl+Plus, Ctrl+Minus, Ctrl+0: the interface size, also from a text field or behind a dialog (but not while a
+  // shortcut key is being chosen, which takes every key).
+  const size = choosing ? null : sizeCommand(event);
+  if (size) {
+    event.preventDefault();
+    setUiSize(size === "reset" ? DEFAULT_UI_SIZE : stepUiSize(uiSize, size === "larger" ? 1 : -1));
+    return;
+  }
   if (!help.hidden) {
     if (event.code === "Escape" || event.code === "F1") {
       event.preventDefault();

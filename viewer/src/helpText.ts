@@ -79,6 +79,7 @@ export function helpSections(keys: { fly: string; hide: string }): HelpSection[]
               "Toggle layers and adjust their opacity.",
             "Filter triggers by names, missions, cutscenes and other properties; click a box for its details.",
             "Measure distances, inspect coordinates and save camera bookmarks for each level.",
+            "Make the interface larger or smaller (50 to 200 %), and draw the 3D view at half resolution on a slow graphics card.",
           ],
         },
         {
@@ -100,13 +101,16 @@ export function helpSections(keys: { fly: string; hide: string }): HelpSection[]
             ["Move in fly mode", "**W/A/S/D**; **Q/E** down/up; move the mouse to look; use the wheel to change speed"],
             ["Hide or show the interface", `**${hide}**`],
             ["Measure between two points", "**Ctrl+click** each point; **Esc** or **Clear** removes the measurement"],
+            ["Change the interface size", "**Ctrl+Plus** and **Ctrl+Minus**; **Ctrl+0** returns to 100 %"],
             ["Open this help", "**F1**, or **Help** in the menu bar; **Esc** closes it"],
             ["Show or hide the menu bar", "**Alt** or **F10** (not in fly mode)"],
           ],
         },
         {
           kind: "paragraph",
-          text: "The fly-mode and hide-interface keys can be changed under **Keys**. Use the trigger legend to filter, show " +
+          text: "The fly-mode and hide-interface keys can be changed under **Keys**. Under **Display**, **Interface size** " +
+            "sets the size of the panel, legend and text, and **Performance mode** draws the 3D view at half the width and " +
+            "height, which helps a slow graphics card; the text and panel stay sharp. Use the trigger legend to filter, show " +
             "or hide entries, and focus on a zone. **Camera bookmarks** saves views for the current level.",
         },
       ],

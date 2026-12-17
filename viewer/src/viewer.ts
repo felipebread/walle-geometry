@@ -11,7 +11,8 @@ import {
   LineBasicMaterial, PerspectiveCamera, Points, PointsMaterial, Raycaster, Scene, Sphere, Vector2, Vector3,
   WebGLRenderer, type Object3D,
 } from "three";
-import { firstShownHit, type Point } from "./measure.ts";
+import { pixelRatioFor } from "./display.ts";
+import { firstShownHit, nodeOfHit, type Point } from "./measure.ts";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { CollisionScene } from "./collisionScene.ts";
 import { FlyCamera, isMoveKey, WheelSteps } from "./flyCamera.ts";
@@ -58,6 +59,7 @@ export class Viewer {
   private readonly held = new Set<string>();
   private readonly wheel = new WheelSteps();
   private lastFrame = 0;
+  private renderScale = 1;
   /** Called with the trigger index under a click (a press and release without dragging), or null. */
   onPick: ((trigger: number | null) => void) | null = null;
   /** Called when fly mode starts or ends; `captured` says whether the mouse pointer could be captured. */
@@ -83,7 +85,8 @@ export class Viewer {
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.renderer = new WebGLRenderer({ canvas, antialias: true });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    this.applyPixelRatio();
+    this.watchPixelRatio();
     this.scene.background = new Color(BACKGROUND);
 
     // Soft light from all around plus a lamp that travels with the camera, so every surface
@@ -179,6 +182,40 @@ export class Viewer {
 
   get isFlying(): boolean {
     return this.flying;
+  }
+
+  /** Draw with this fraction of the screen's width and height (1 = full, 0.5 = performance mode). The canvas keeps
+   *  its size on screen, so picking, measuring and the readout are unaffected; the browser stretches the picture. */
+  setRenderScale(scale: number): void {
+    if (scale === this.renderScale) return;
+    this.renderScale = scale;
+    this.applyPixelRatio();
+    this.requestRender();
+  }
+
+  /** The drawing buffer's size in pixels and the pixel ratio in use, for the self-check. */
+  drawingBuffer(): { width: number; height: number; pixelRatio: number } {
+    return { width: this.canvas.width, height: this.canvas.height, pixelRatio: this.renderer.getPixelRatio() };
+  }
+
+  /** Draw calls of the last frame drawn, for the self-check and for comparing builds. */
+  drawCalls(): number {
+    return this.renderer.info.render.calls;
+  }
+
+  private applyPixelRatio(): void {
+    this.renderer.setPixelRatio(pixelRatioFor(window.devicePixelRatio, this.renderScale)); // resizes the buffer itself
+  }
+
+  /** The screen's pixel ratio changes with the Windows scaling and when the window moves to another monitor. A media
+   *  query for the current ratio fires once when it stops being true; it is armed again for the new ratio. */
+  private watchPixelRatio(): void {
+    const query = window.matchMedia(`(resolution: ${window.devicePixelRatio}dppx)`);
+    query.addEventListener("change", () => {
+      this.applyPixelRatio();
+      this.requestRender();
+      this.watchPixelRatio();
+    }, { once: true });
   }
 
   /** Fly speed in game units per second (the wheel changes it while flying). */
@@ -288,7 +325,7 @@ export class Viewer {
     raycaster.setFromCamera(normalised, this.camera);
     const hit = firstShownHit(raycaster.intersectObjects(this.geometryObjects(), false)); // hidden kinds are passed through
     if (!hit) return null;
-    return { point: [hit.point.x, hit.point.y, hit.point.z], node: hit.object.name || null };
+    return { point: [hit.point.x, hit.point.y, hit.point.z], node: nodeOfHit(hit) };
   }
 
   /** The drawn geometry at a point of the window (client coordinates), or null. */

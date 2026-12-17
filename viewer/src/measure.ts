@@ -15,6 +15,16 @@ export interface Measurement {
 export interface RayHit {
   object: object;
   face?: { materialIndex: number } | null;
+  index?: number; // a line hit: the position of its segment's first vertex
+}
+
+/** The id of the level node a hit belongs to, or null. A mesh is named for its node; a merged line object (the
+ *  collision shapes) carries a table with one node id per segment, and the hit's index says which segment was hit. */
+export function nodeOfHit(hit: RayHit): string | null {
+  const object = hit.object as { name?: string; userData?: { segmentNodes?: readonly string[] } };
+  if (object.name) return object.name;
+  const table = object.userData?.segmentNodes;
+  return table && hit.index !== undefined ? table[Math.floor(hit.index / 2)] ?? null : null;
 }
 
 /** The first of a raycaster's hits (nearest first) whose material is shown, or null. three.js's raycaster also hits

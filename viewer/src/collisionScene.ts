@@ -11,7 +11,8 @@
  *  spheres that have neither bit 2 nor bit 4. */
 import {
   Box3, BufferAttribute, BufferGeometry, DoubleSide, EdgesGeometry, Float32BufferAttribute, Group, LineBasicMaterial,
-  LineSegments, Matrix4, Mesh, MeshLambertMaterial, BoxGeometry, type Material,
+  LineSegments, Matrix4, Mesh, MeshLambertMaterial, BoxGeometry, Vector3,
+  type Intersection, type Material, type Raycaster,
 } from "three";
 import { decodeFloats, decodeIndices, LevelFormatError, type Level, type LevelCollisionShape } from "./levelFormat.ts";
 
@@ -60,12 +61,13 @@ interface Piece {
   object: Mesh | LineSegments;
   part: CollisionPart;
   sky: boolean;  // belongs to a node of the level's sky
+  count: number; // what the piece stands for: 1, or the shapes a merged line object holds
 }
 
 const SPHERE_SEGMENTS = 32;
 
 /** Three circles (one per axis plane) of radius 1, as line segments. */
-function wireSphere(): BufferGeometry {
+export function wireSphere(): BufferGeometry {
   const points: number[] = [];
   for (let axis = 0; axis < 3; axis++) {
     for (let i = 0; i < SPHERE_SEGMENTS; i++) {
@@ -79,6 +81,41 @@ function wireSphere(): BufferGeometry {
   const geometry = new BufferGeometry();
   geometry.setAttribute("position", new Float32BufferAttribute(points, 3));
   return geometry;
+}
+
+interface Outline {
+  template: BufferGeometry; // shared unit cube or sphere
+  matrix: Matrix4;
+  firstVertex: number;
+}
+
+/** Draw a whole batch at once, but pick each outline in its original coordinates. For a thin box,
+ *  even the tolerance of a ray near an edge depends on which axis it approaches from. */
+export class ShapeLines extends LineSegments {
+  private readonly outlines: readonly Outline[];
+  private readonly picker: LineSegments;
+
+  constructor(geometry: BufferGeometry, material: Material, outlines: readonly Outline[]) {
+    super(geometry, material);
+    this.outlines = outlines;
+    this.picker = new LineSegments(geometry, material);
+  }
+
+  override raycast(raycaster: Raycaster, intersects: Intersection[]): void {
+    for (const outline of this.outlines) {
+      // Three checks the bounding sphere before transforming the ray and testing the unit edges.
+      this.picker.geometry = outline.template;
+      this.picker.matrixWorld.multiplyMatrices(this.matrixWorld, outline.matrix);
+      const start = intersects.length;
+      this.picker.raycast(raycaster, intersects);
+      // Report vertices in the drawn batch so material visibility and the node lookup still work.
+      for (let i = start; i < intersects.length; i++) {
+        const hit = intersects[i];
+        hit.object = this;
+        hit.index = outline.firstVertex + hit.index!;
+      }
+    }
+  }
 }
 
 export class CollisionScene {
@@ -127,12 +164,12 @@ export class CollisionScene {
         object.name = node.id;
         this.root.add(object);
         this.pieces.push({ object, part: level.meshes[index].kind === "surface" ? "surfaces" : "meshes",
-          sky: node.sky === true });
+          sky: node.sky === true, count: 1 });
         if (node.sky !== true) this.box.union(scratch.copy(geometry.boundingBox!).applyMatrix4(matrix));
         for (const group of geometry.groups) byKind[COLLISION_KINDS[group.materialIndex!].kind] += group.count / 3;
       }
     }
-    this.addShapes(level.collision_shapes, byKind, new Set(level.nodes.flatMap((node, index) => node.sky ? [index] : [])));
+    this.addShapes(level, byKind, new Set(level.nodes.flatMap((node, index) => node.sky ? [index] : [])));
     this.root.updateMatrixWorld(true);
     this.stats = { meshTriangles, surfaceTriangles, shapes: level.collision_shapes.length, byKind };
     this.applyVisibility(); // the sky's pieces start hidden
@@ -187,33 +224,67 @@ export class CollisionScene {
     return geometry;
   }
 
-  private addShapes(shapes: readonly LevelCollisionShape[], byKind: Record<CollisionKind, number>,
-    skyNodes: ReadonlySet<number>): void {
+  private addShapes(level: Level, byKind: Record<CollisionKind, number>, skyNodes: ReadonlySet<number>): void {
+    const shapes: readonly LevelCollisionShape[] = level.collision_shapes;
     if (shapes.length === 0) return;
     const cube = new BoxGeometry(1, 1, 1);
     const cubeEdges = new EdgesGeometry(cube);
     cube.dispose();
     const sphere = wireSphere();
-    cubeEdges.computeBoundingBox();
-    sphere.computeBoundingBox();
+    cubeEdges.computeBoundingSphere();
+    sphere.computeBoundingSphere();
     this.disposables.push(cubeEdges, sphere);
+    // One line object per kind and sky/not-sky: the kind decides the material (and so the colour and whether it is
+    // shown), the sky decides when the object is shown. Each batch is filled shape by shape.
+    interface Batch {
+      kind: CollisionKind; sky: boolean; positions: number[]; nodes: string[]; outlines: Outline[];
+    }
+    const batches = new Map<string, Batch>();
+    const matrix = new Matrix4();
+    const point = new Vector3();
+    const low = new Vector3();
+    const high = new Vector3();
     const scratch = new Box3();
     for (const shape of shapes) {
       const kind = maskKind(shape.mask);
-      const object = new LineSegments(shape.kind === "box" ? cubeEdges : sphere,
-        this.lineMaterials[KIND_INDEX.get(kind)!] as Material);
-      object.matrixAutoUpdate = false;
-      if (shape.kind === "box") {
-        object.matrix.fromArray(shape.box!);
-      } else {
-        const [x, y, z, radius] = shape.sphere!;
-        object.matrix.makeScale(radius, radius, radius).setPosition(x, y, z);
+      const sky = skyNodes.has(shape.node);
+      const key = `${kind}/${sky}`;
+      let batch = batches.get(key);
+      if (!batch) {
+        batch = { kind, sky, positions: [], nodes: [], outlines: [] };
+        batches.set(key, batch);
       }
-      object.userData.shape = shape;
-      this.root.add(object);
-      this.pieces.push({ object, part: "shapes", sky: skyNodes.has(shape.node) });
-      if (!skyNodes.has(shape.node)) this.box.union(scratch.copy(object.geometry.boundingBox!).applyMatrix4(object.matrix));
+      if (shape.kind === "box") matrix.fromArray(shape.box!);
+      else {
+        const [x, y, z, radius] = shape.sphere!;
+        matrix.makeScale(radius, radius, radius).setPosition(x, y, z);
+      }
+      const unit = shape.kind === "box" ? cubeEdges : sphere;
+      const template = unit.getAttribute("position");
+      const nodeId = level.nodes[shape.node]?.id ?? "";
+      batch.outlines.push({ template: unit, matrix: matrix.clone(), firstVertex: batch.positions.length / 3 });
+      low.set(Infinity, Infinity, Infinity);
+      high.set(-Infinity, -Infinity, -Infinity);
+      for (let at = 0; at < template.count; at++) {
+        point.fromBufferAttribute(template, at).applyMatrix4(matrix);
+        batch.positions.push(point.x, point.y, point.z);
+        low.min(point);
+        high.max(point);
+      }
+      for (let segment = 0; segment < template.count / 2; segment++) batch.nodes.push(nodeId);
+      if (!sky) this.box.union(scratch.set(low, high));
       byKind[kind] += 1;
+    }
+    for (const batch of batches.values()) {
+      const geometry = new BufferGeometry();
+      geometry.setAttribute("position", new Float32BufferAttribute(batch.positions, 3));
+      geometry.computeBoundingSphere();
+      this.disposables.push(geometry);
+      const object = new ShapeLines(geometry, this.lineMaterials[KIND_INDEX.get(batch.kind)!], batch.outlines);
+      object.matrixAutoUpdate = false;
+      object.userData.segmentNodes = batch.nodes;
+      this.root.add(object);
+      this.pieces.push({ object, part: "shapes", sky: batch.sky, count: batch.outlines.length });
     }
   }
 
@@ -266,9 +337,9 @@ export class CollisionScene {
     }
   }
 
-  /** The pieces drawn for one part; for tests and the status line. */
+  /** The pieces drawn for one part (a merged line object counts its shapes); for tests and the status line. */
   count(part: CollisionPart): number {
-    return this.pieces.filter((piece) => piece.part === part).length;
+    return this.pieces.filter((piece) => piece.part === part).reduce((sum, piece) => sum + piece.count, 0);
   }
 
   dispose(): void {

@@ -41,6 +41,9 @@ export interface SceneStats {
   skyPlacements: number; // placements that belong to the sky (hidden unless the sky is shown)
 }
 
+/** three.js draws a transparent double-sided material twice (back faces, then front faces), which doubles its draw
+ *  calls; a single pass draws each triangle once, in mesh order. */
+const SINGLE_PASS = true;
 const PLAIN_COLOUR = 0x9fb2c6;
 const SURFACE_COLOUR = 0xc9b48c; // sand: surfaces are mostly ground
 
@@ -281,7 +284,7 @@ export class LevelScene {
       const additive = (flags & FLAG_ADDITIVE) !== 0;
       const transparent = (flags & FLAG_TRANSPARENT) !== 0;
       material = new MeshLambertMaterial({
-        map: this.texture(materialIndex), side: DoubleSide,
+        map: this.texture(materialIndex), side: DoubleSide, forceSinglePass: SINGLE_PASS,
         color: new Color().setRGB(diffuse[0], diffuse[1], diffuse[2], SRGBColorSpace),
         alphaTest: bitmap.transparency === "cutout" || (flags & FLAG_ALPHA_TEST) !== 0 ? 0.5 : 0,
         blending: additive ? AdditiveBlending : NormalBlending,
@@ -316,7 +319,7 @@ export class LevelScene {
     let material = this.materials.get(key);
     if (!material) {
       // Both sides are drawn, so geometry is also visible from behind and from outside the level.
-      material = new MeshLambertMaterial({ color: colour, side: DoubleSide });
+      material = new MeshLambertMaterial({ color: colour, side: DoubleSide, forceSinglePass: SINGLE_PASS });
       this.materials.set(key, material);
     }
     return material;

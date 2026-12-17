@@ -73,6 +73,13 @@
         <p id="bookmarkMessage" class="note" role="status"></p>
       </details>
 
+      <details id="display">
+        <summary>Display</summary>
+        <div class="keyRow"><label for="uiSize">Interface size</label><select id="uiSize"></select></div>
+        <label class="check"><input type="checkbox" id="performance" /> Performance mode (half resolution)</label>
+        <p class="note">Ctrl+Plus, Ctrl+Minus and Ctrl+0 change the interface size. Performance mode draws the 3D view with half the width and height, which helps a slow graphics card; the text and panel stay sharp.</p>
+      </details>
+
       <details id="keys">
         <summary>Keys</summary>
         <div class="keyRow"><span>Fly mode</span><kbd id="flyKeyName"></kbd><button type="button" id="flyKeyChange">Change</button></div>
@@ -138,7 +145,7 @@
     </div>
 
     <div id="notice" hidden>
-      <div id="noticeBox" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
+      <div id="noticeBox" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="noticeTitle">
         <h2 id="noticeTitle"></h2>
         <div id="noticeBody"></div>
         <div class="row buttons">
