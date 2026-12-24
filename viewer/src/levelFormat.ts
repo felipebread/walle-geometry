@@ -147,6 +147,10 @@ export interface Coverage {
   problems: Record<string, number>;
 }
 
+/** The game of a level file that names none, and the one the viewer was made for: its notes on
+ *  skipping cutscenes and on collision describe it, and the other games are marked experimental. */
+export const FIRST_GAME = "WALL-E";
+
 export interface Level {
   walle_geo_level: number;
   level: string;

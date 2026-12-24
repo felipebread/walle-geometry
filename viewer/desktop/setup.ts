@@ -230,6 +230,7 @@ export interface GameFolder {
   game_dir: string | null;
   packs: number;
   story: boolean;
+  games?: string[]; // the games the packs belong to
 }
 
 /** Python's switches for the extractor. -I: nothing from the user's environment or the current folder is imported.

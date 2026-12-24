@@ -12,6 +12,19 @@ export interface SetupJob {
   message: string | null;
 }
 
+/** What the extractor said about a picked folder (extractor gamefolder.py). */
+export interface SetupFolder {
+  ok: boolean;
+  message: string | null;
+  packs: number;
+  story: boolean;
+  games?: string[]; // the games its packs belong to
+}
+
+function packsText(folder: SetupFolder): string {
+  return `${folder.games?.length ? `${folder.games.join(", ")}, ` : ""}${folder.packs} level packs`;
+}
+
 export interface SetupStatus {
   python: { ok: boolean; version: string | null; message: string | null };
   levelFolder: string;
@@ -21,10 +34,10 @@ export interface SetupStatus {
   levels: number;
   gameFolder: string | null;   // the PC game folder in use (the last good pick)
   gameChecked?: string | null; // the folder `game` is the check of: the last one picked, good or not
-  game: { ok: boolean; message: string | null; packs: number; story: boolean } | null;
+  game: SetupFolder | null;
   pspFolder?: string | null; // the PSP build's folder, optional
   pspChecked?: string | null;
-  psp?: { ok: boolean; message: string | null; packs: number; story: boolean } | null;
+  psp?: SetupFolder | null;
   job: SetupJob;
 }
 
@@ -61,17 +74,16 @@ export function describeSetup(status: SetupStatus): SetupView {
   if (game && !game.ok) {
     // The folder that was just picked and refused, by its own name (the saved one may be another, or none).
     const picked = status.gameChecked ?? status.gameFolder ?? "That folder";
-    const rest = !status.gameFolder && pspChosen ? " Only the PSP build's levels will be extracted." : "";
+    const rest = !status.gameFolder && pspChosen ? " Only PSP levels will be extracted." : "";
     facts.push({ term: "Game", value: `${picked}: ${game.message ?? "cannot be used."}${rest}`, problem: true });
   } else if (!status.gameFolder) {
-    facts.push(pspChosen ? { term: "Game", value: "No PC game folder: only the PSP build's levels will be extracted." }
-      : { term: "Game", value: "Not chosen yet: pick the WORLD folder of your WALL-E (PC) install." });
+    facts.push(pspChosen ? { term: "Game", value: "None: only PSP levels will be extracted." }
+      : { term: "Game", value: "Not chosen yet." });
   } else {
-    const details = game ? `${game.packs} level packs` : "not checked yet";
+    const details = game ? packsText(game) : "not checked yet";
     facts.push({ term: "Game", value: `${status.gameFolder} (${details})` });
     if (game && !game.story) {
-      facts.push({ term: "Note", value: "The story scripts (GameTsc/Story next to WORLD) were not found: the levels will show, " +
-        "but mission and cutscene names will be missing.", problem: true });
+      facts.push({ term: "Note", value: "No story scripts found: mission and cutscene names will be missing.", problem: true });
     }
   }
   const psp = status.psp ?? null;
@@ -79,9 +91,9 @@ export function describeSetup(status: SetupStatus): SetupView {
     facts.push({ term: "PSP", value: `${status.pspChecked ?? status.pspFolder ?? "That folder"}: ${psp.message ?? "cannot be used."}`,
       problem: true });
   } else if (pspChosen) {
-    facts.push({ term: "PSP", value: `${status.pspFolder} (${psp ? `${psp.packs} level packs, extracted as NAME.PSP` : "not checked yet"})` });
+    facts.push({ term: "PSP", value: `${status.pspFolder} (${psp ? packsText(psp) : "not checked yet"})` });
   } else {
-    facts.push({ term: "PSP", value: "Optional: add the PSP build's folder to see its levels too." });
+    facts.push({ term: "PSP", value: "Optional." });
   }
   facts.push(status.writable
     ? { term: "Level files", value: `${status.levelFolder}${status.levels ? ` (${status.levels} levels there now)` : ""}` }
