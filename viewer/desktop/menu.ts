@@ -96,7 +96,7 @@ export function menuProblems(actual: MenuSummary[], expected: MenuSummary[]): st
 /** The About box's text under the name and version. */
 export function aboutDetail(versions: { electron?: string; chrome?: string }): string {
   return [
-    "Data extractor and viewer for the DPC and DPP file formats used by WALL-E on PC and PSP, respectively.",
+    "Level viewer for Ratatouille, WALL-E, Up and Toy Story 3 (PC, PSP).",
     "",
     "Public domain (the Unlicense). Electron, Chromium, NSIS and three.js are under their own licences, in the licenses folder.",
     "",

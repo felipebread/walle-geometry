@@ -1,4 +1,5 @@
-"""WALL-E (2008, PC) level extractor: reads the game's level packs, writes one JSON file per level.
+"""Level extractor for the Asobo Studio Pixar games: Ratatouille (PC), WALL-E (PC, PSP), Up (PC, PSP) and Toy Story 3
+(PSP). Reads a game's level packs, writes one JSON file per level.
 
 Standard library only.
 """

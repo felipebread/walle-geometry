@@ -50,7 +50,7 @@ Var DesktopShortcutBefore
 !define MUI_ABORTWARNING
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
-!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account. It does not need administrator rights.$\r$\n$\r$\nThe viewer shows the levels of your own copy of WALL-E (PC, and the PSP version if you have it). It needs Python 3.8 or newer to extract them; install Python yourself from python.org.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account. It does not need administrator rights.$\r$\n$\r$\nIt needs your own copy of a supported game, and Python 3.8 or newer from python.org.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
 
 !define MUI_LICENSEPAGE_TEXT_TOP "${APP_NAME} is in the public domain."
