@@ -73,16 +73,10 @@ def _largest_scale(world):
     return max(math.sqrt(sum(world[4 * row + k] ** 2 for k in range(3))) for row in range(3))
 
 
-def _checked_groups(parsed):
-    """The groups whose index range and indices fit their buffers, and the number that do not.
-    `material` is still the slot in the mesh's own material list here (-1 for none)."""
+def _checked_groups(parsed, slots):
+    """The groups whose index range and indices fit their buffers, and the number that do not. `slots` gives the slot
+    in the mesh's own material list that each group draws (-1 for none), which becomes its `material` here."""
     vbs, ibs = parsed["vertex_buffers"], parsed["index_buffers"]
-    names = len(parsed["material_names"])
-    # Skinned meshes store no material slot in their groups (-1), although most name materials. Inferred from the
-    # data: one name means every group uses it, and as many groups as names means group i draws material i;
-    # otherwise the groups keep -1.
-    by_position = names > 0 and all(group["material"] == -1 for group in parsed["groups"]) and (
-        names == 1 or names == len(parsed["groups"]))
     groups, bad = [], 0
     for position, group in enumerate(parsed["groups"]):
         count = 3 * group["face_count"]
@@ -95,7 +89,7 @@ def _checked_groups(parsed):
         if not ok:
             bad += 1
             continue
-        slot = (0 if names == 1 else position) if by_position else group["material"]
+        slot = slots[position]
         groups.append({"vb": group["vb"], "ib": group["ib"], "first_index": group["first_index"],
                        "index_count": count, "material": slot if 0 <= slot < len(parsed["material_names"]) else -1})
     return groups, bad
@@ -117,6 +111,7 @@ class LevelBuilder:
         self.meshes = []
         self.mesh_index = {}      # object name hash -> index in self.meshes, or None if unreadable
         self.triangle_cache = {}  # mesh name hash -> triangle count, or -1
+        self.skin_groups = None   # mesh name hash -> material names of its groups, once read
         self.splines = []
         self.markers = []
         self.surface_triangles = 0
@@ -271,7 +266,7 @@ class LevelBuilder:
                 parsed = parse(link, obj.body)
                 invisible = bool(link.get("object_flags", 0) & formats.FLAG_INVISIBLE)
                 vertex_buffers = [_vertex_buffer(vb, invisible) for vb in parsed["vertex_buffers"]]
-                groups, bad_groups = _checked_groups(parsed)
+                groups, bad_groups = _checked_groups(parsed, self._material_slots(obj, parsed))
             except OBJECT_ERRORS:
                 self.problems["mesh_errors"] += 1
                 self.mesh_index[obj.name_hash] = None
@@ -292,6 +287,45 @@ class LevelBuilder:
                     self.mesh_shapes[index] = shapes
                 self.mesh_index[obj.name_hash] = index
         return self.mesh_index[obj.name_hash]
+
+    def _parse_skin(self, skin):
+        return formats.parse_skin(skin.body, materials=self.pack.platform == "pc")
+
+    def _skin_groups(self):
+        """For each mesh that a skin of the pack deforms, the material names of its groups (formats.parse_skin)."""
+        if self.skin_groups is None:
+            self.skin_groups = {}
+            for skin in self.pack.of_class(classes.SKIN):
+                try:
+                    meshes, groups = self._parse_skin(skin)
+                except OBJECT_ERRORS:
+                    continue  # counted under skin_errors when a node places the skin
+                for mesh, names in zip(meshes, groups):
+                    self.skin_groups.setdefault(mesh, names)
+        return self.skin_groups
+
+    def _material_slots(self, obj, parsed):
+        """The material slot of each group of a mesh. The groups of skinned meshes store none (-1): their skin, or on
+        PSP the group itself, gives the link name of the material instead. Without that name (inferred from the data):
+        one material means every group uses it, and as many groups as materials means group i draws material i."""
+        groups, materials = parsed["groups"], parsed["material_names"]
+        slots = [group["material"] for group in groups]
+        if not materials or any(slot != -1 for slot in slots):
+            return slots
+        names = [group.get("material_name") for group in groups]
+        if None in names:
+            names = self._skin_groups().get(obj.name_hash, ())
+        if len(names) == len(groups):
+            found = [self.pack.by_name.get(name) for name in materials]
+            by_link_name = {}
+            for slot, material in enumerate(found):
+                if material is not None and material.class_hash == classes.MATERIAL:
+                    by_link_name.setdefault(formats.parse_link(material.link)["link_name"], slot)
+            slots = [by_link_name.get(name, -1) for name in names]
+        if len(materials) == 1 or len(materials) == len(groups):
+            slots = [slot if slot != -1 else 0 if len(materials) == 1 else position
+                     for position, slot in enumerate(slots)]
+        return slots
 
     def _add_mesh(self, obj, link, parsed, invisible, vertex_buffers, groups, bad_groups):
         materials = [self.material(name) for name in parsed["material_names"]]
@@ -324,7 +358,7 @@ class LevelBuilder:
             return [] if index is None else [index]
         if kind == classes.SKIN:
             try:
-                names = formats.parse_skin_meshes(target.body)
+                names = self._parse_skin(target)[0]
             except OBJECT_ERRORS:
                 self.problems["skin_errors"] += 1
                 return []

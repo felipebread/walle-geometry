@@ -330,7 +330,7 @@ def _parse_mesh_psp(link, body):
     buffer counts are all 0. Then come DA<u16> and DA<u8>, which repeat the texture coordinates (1/1024)
     and normals the vertex streams carry (not needed), and DA of groups, one per draw. A group is 36
     header bytes, a 4 x 4 matrix, and `size` bytes of data. Last, DA<u32>: the material slot of each
-    group. A static group's header holds the vertex type and the vertex count, and its data is the
+    group or, in a skinned mesh, the link name of its material (`material_name`, see parse_skin). A static group's header holds the vertex type and the vertex count, and its data is the
     vertex stream, padded to 8 bytes; a skinned group (object flag 0x02) carries a display list around
     the stream instead (ge.py). Positions are s16: `s16 / 32766` scaled by the matrix diagonal and moved
     by its translation row, in the mesh's own space. Strips are cut into triangles, joining vertices
@@ -402,7 +402,9 @@ def _parse_mesh_psp(link, body):
             buffer["skinned"] = True
         mesh["groups"].append({"vb": len(mesh["vertex_buffers"]), "ib": len(mesh["index_buffers"]), "flags": 0,
                                "vertex_count": len(order), "first_index": 0, "face_count": len(indices) // 3,
-                               "material": slot if slot < len(mesh["material_names"]) else -1})
+                               "material": slot if not skinned and slot < len(mesh["material_names"]) else -1})
+        if skinned:
+            mesh["groups"][-1]["material_name"] = slot
         mesh["vertex_buffers"].append(buffer)
         mesh["index_buffers"].append({"count": len(indices), "data": struct.pack("<%dH" % len(indices), *indices)})
     return mesh
@@ -431,10 +433,32 @@ def parse_lod(body):
     return {"names": names, "user_define": user_define, "spheres": spheres, "boxes": boxes}
 
 
-def parse_skin_meshes(body):
-    """The names of the Mesh_Z objects a Skin_Z deforms: its body starts with them
-    (ImZouna's FUEL pattern). The rest (bones) is not needed to draw the rest pose."""
-    return Reader(body).names()
+def parse_skin(body, materials=True):
+    """What a Skin_Z says about drawing its rest pose: the names of the Mesh_Z objects it deforms and, for each of
+    them, the material name of each of its groups. That is the link name of a Material_Z the mesh lists, not the
+    name the pack knows it by. The PSP build has the first part only (`materials` False), as its meshes hold the
+    material names (parse_mesh_psp). Layout: bff's, github.com/widberg/bff."""
+    reader = Reader(body)
+    meshes, groups = reader.names(), []
+    if materials:
+        reader.skip_array(8)
+        for _bone in range(reader.u32()):
+            reader.u32()
+            for _blend in range(reader.u32()):
+                reader.take(2)
+                reader.skip_array(8)
+                reader.skip_array(8)
+        if reader.take(1)[0]:  # class ids of animations and sounds
+            reader.skip_array(8)
+            reader.skip_array(8)
+        reader.u32()
+        for _mesh in range(reader.u32()):
+            names = []
+            for _part in range(reader.u32()):
+                names.append(struct.unpack_from("<I", reader.take(40))[0])  # then 7 bones and an empty array
+                reader.skip_array(8)
+            groups.append(names)
+    return meshes, groups
 
 
 # --------------------------------------------------------------------------- Surface_Z
