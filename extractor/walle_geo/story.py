@@ -21,7 +21,6 @@ import re
 
 from .zouna_hash import zouna_hash
 
-STORY_FOLDER = os.path.join("GameTsc", "Story")
 MISSION_TOKEN = re.compile(r"MISSION_[A-Za-z0-9_]+")
 
 
@@ -45,6 +44,16 @@ def _find(folder, *parts):
             return None
         folder = os.path.join(folder, match)
     return folder
+
+
+def script_folder(game_dir, game):
+    """The folder with the story scripts of `game` (games.Game) in a game install, or None when one of them is
+    missing. Only the game's own `story_folder` is looked at."""
+    folder = _find(game_dir, *game.story_folder)  # GAMETSC/STORY on the PSP disc
+    if folder is None:
+        return None
+    paths = [_find(folder, name + ".tsc") for name in game.story_scripts]
+    return folder if all(path is not None and os.path.isfile(path) for path in paths) else None
 
 
 GAME_STATES = {"STORYENDED": "ends the story", "GAMEENDED": "ends the game (the epilogue)"}
@@ -86,17 +95,14 @@ class Story:
         self._required = None
 
     @classmethod
-    def load(cls, game_dir):
+    def load(cls, game_dir, game):
         """Read the story scripts of a game install; None when they are not there."""
-        folder = _find(game_dir, *STORY_FOLDER.split(os.sep))   # GameTsc/Story, or GAMETSC/STORY on the PSP disc
+        folder = script_folder(game_dir, game)
         if folder is None:
             return None
         texts = {}
-        for name in ("Levels", "Events", "Chapters", "Rtc"):
-            path = _find(folder, name + ".tsc")
-            if path is None or not os.path.isfile(path):
-                return None
-            with open(path, encoding="latin-1") as handle:
+        for name in game.story_scripts:
+            with open(_find(folder, name + ".tsc"), encoding="latin-1") as handle:
                 texts[name.lower()] = handle.read()
         return cls(**texts)
 

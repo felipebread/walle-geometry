@@ -5,7 +5,7 @@ variable WALLE_GAME_DIR overrides `game_dir`. Relative paths are resolved agains
 and writes the same file. The command line's --game, --psp and --out replace the file.
 
 The PSP build is optional: `psp_dir` (or WALLE_PSP_DIR) is the folder that holds its WORLD and GameTsc
-folders (PSP_GAME/USRDIR of the disc). When set, its levels are extracted as well, as NAME.PSP.
+folders (PSP_GAME/USRDIR of the disc). When set, its levels are extracted as well; their names end in .PSP.
 
 In the installed viewer this extractor is `resources/extractor`, beside the program's `app.asar`. There the level
 files go by default to `levelData` beside the program, the folder the viewer reads (and the uninstaller asks about).
@@ -159,11 +159,16 @@ def save(game_dir, output_dir, root=REPO_ROOT, psp_dir=None):
         handle.write("\n")
 
 
+def pack_names(world, extension):
+    """Sorted names of the packs of one build in a WORLD folder, by the build's extension."""
+    return sorted(name for name in os.listdir(world) if name.lower().endswith(extension))
+
+
 def _packs(folder, extension):
     folder = os.path.join(folder, LEVEL_FOLDER)
     if not os.path.isdir(folder):
         return []
-    return sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.lower().endswith(extension))
+    return [os.path.join(folder, name) for name in pack_names(folder, extension)]
 
 
 def level_packs(config):

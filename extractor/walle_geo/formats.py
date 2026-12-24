@@ -45,6 +45,10 @@ class Reader:
         count = self.u32()
         return list(struct.unpack("<%dI" % count, self.take(4 * count)))
 
+    def vectors(self):
+        """A `u32 count` + count Vec3f array."""
+        return list(struct.iter_unpack("<3f", self.take(12 * self.u32())))
+
 
 # --------------------------------------------------------------------------- link headers
 OBJECT_LINK_TAIL = 4 + 90
@@ -234,6 +238,10 @@ def _mesh_prefix(reader, link):
     names and the collision arrays. Leaves the reader at the render data."""
     for size in (12, 16, 4, 8, 12):        # legacy point and strip data
         reader.skip_array(size)
+    return _mesh_materials_and_collision(reader, link)
+
+
+def _mesh_materials_and_collision(reader, link):
     strips = reader.u32()
     for _ in range(strips):
         reader.take(2 * reader.u32() + 8)
@@ -258,6 +266,19 @@ def _mesh_prefix(reader, link):
     return mesh
 
 
+def _mesh_vertex_and_index_buffers(reader, mesh):
+    mesh["vertex_buffers"] = []
+    for _ in range(reader.u32()):
+        count, stride, _flags = struct.unpack("<3I", reader.take(12))
+        if stride < 12:  # every layout starts with a 12-byte position
+            raise FormatError("vertex stride %d is too small to hold a position" % stride)
+        mesh["vertex_buffers"].append({"count": count, "stride": stride, "data": reader.take(count * stride)})
+    mesh["index_buffers"] = []
+    for _ in range(reader.u32()):
+        count, _flags = struct.unpack("<2I", reader.take(8))
+        mesh["index_buffers"].append({"count": count, "data": reader.take(count * 2)})
+
+
 def parse_mesh(link, body):
     """Render geometry of a Mesh_Z: material names, vertex buffers, index buffers and groups.
 
@@ -272,16 +293,7 @@ def parse_mesh(link, body):
     """
     reader = Reader(body)
     mesh = _mesh_prefix(reader, link)
-    mesh["vertex_buffers"] = []
-    for _ in range(reader.u32()):
-        count, stride, _flags = struct.unpack("<3I", reader.take(12))
-        if stride < 12:  # every layout starts with a 12-byte position
-            raise FormatError("vertex stride %d is too small to hold a position" % stride)
-        mesh["vertex_buffers"].append({"count": count, "stride": stride, "data": reader.take(count * stride)})
-    mesh["index_buffers"] = []
-    for _ in range(reader.u32()):
-        count, _flags = struct.unpack("<2I", reader.take(8))
-        mesh["index_buffers"].append({"count": count, "data": reader.take(count * 2)})
+    _mesh_vertex_and_index_buffers(reader, mesh)
     mesh["groups"] = []
     for _ in range(reader.u32()):
         (vb, ib, _quad, flags, _min_vertex, _vb_end, vertex_count, first_index, face_count, _zero, _base,
@@ -348,6 +360,12 @@ def _parse_mesh_psp(link, body):
         raise FormatError("a PSP mesh has PC-style vertex buffers")
     reader.take(2 * reader.u32())
     reader.take(reader.u32())
+    return _psp_groups(reader, link, mesh)
+
+
+def _psp_groups(reader, link, mesh):
+    """The end of a PSP Mesh_Z body: its groups and their material slots, added to `mesh`."""
+    body = reader.data
     skinned = bool(link.get("object_flags", 0) & FLAG_SKINNED_LAYOUT)
     raw_groups = []
     for _ in range(reader.u32()):
@@ -482,14 +500,16 @@ def parse_surface(body):
     The other arrays after the edges (normals, a draw table, a collision index) are skipped.
     """
     reader = Reader(body)
-    count = reader.u32()
-    points = [struct.unpack_from("<3f", body, reader.pos + 12 * i) for i in range(count)]
-    reader.take(12 * count)
+    points = reader.vectors()
     reader.skip_array(16)
     reader.skip_array(4)
     reader.skip_array(32)
     reader.skip_array(32)
-    patches = []
+    return _surface_patches(reader, points)
+
+
+def _surface_patches(reader, points):
+    body, patches = reader.data, []
     for _ in range(reader.u32()):
         record = reader.take(SURFACE_PATCH_SIZE)
         flags, _unknown, *edges = struct.unpack_from("<6H", record, 0)

@@ -151,6 +151,7 @@ export interface Level {
   walle_geo_level: number;
   level: string;
   platform?: "pc" | "psp";  // the build the level came from; files written before the PSP support have none (PC)
+  game?: string;          // the game's name; files written before other games were supported have none (WALL-E)
   titles?: string[];      // in-game titles of the levels this pack holds
   source: { pack_sha256: string; pack_version: string; extractor: string };
   coverage: Coverage;
@@ -228,6 +229,7 @@ export function parseLevel(text: string): Level {
   if (level.titles !== undefined && !(Array.isArray(level.titles) && level.titles.every((title) => typeof title === "string"))) {
     fail("The level file's titles are not a list of names.");
   }
+  if (level.game !== undefined && typeof level.game !== "string") fail("The level file's game is not a name.");
   return level;
 }
 

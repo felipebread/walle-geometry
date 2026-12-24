@@ -13,7 +13,7 @@ import math
 import struct
 
 from . import (LEVEL_MARKER_KEY, LEVEL_SCHEMA_VERSION, __version__, bigfile, classes, formats, levelfile, surfaces,
-               textures, titles, triggers)
+               textures, triggers)
 from .zouna_hash import hex8
 
 NO_OBJECT = "(no object)"
@@ -98,7 +98,8 @@ def _checked_groups(parsed, slots):
 class LevelBuilder:
     def __init__(self, pack, name, pack_sha256, story=None, entry_name=None):
         self.pack = pack
-        self.entry_name = entry_name or name  # the level's name in the output (NAME.PSP for a PSP pack)
+        self.game = pack.game
+        self.entry_name = entry_name or name  # the level's name in the output (extract.level_name)
         self.story = story  # story.Story, or None when the game's story scripts were not available
         self.triggers = []
         self.name = name
@@ -146,7 +147,7 @@ class LevelBuilder:
                 self.problems["materials_not_in_pack"] += 1
             else:
                 try:
-                    parsed = formats.parse_material(obj.body)
+                    parsed = self.game.parse_material(obj.body)
                 except OBJECT_ERRORS:
                     self.problems["material_errors"] += 1
                 else:
@@ -173,8 +174,7 @@ class LevelBuilder:
                 self.texture_counts["bitmaps_not_in_pack"] += 1
             else:
                 try:
-                    decode = textures.decode_psp if self.pack.platform == "psp" else textures.decode
-                    width, height, kind, transparency, levels, data = decode(obj.link, obj.body)
+                    width, height, kind, transparency, levels, data = self.game.decode_bitmap(obj.link, obj.body)
                 except OBJECT_ERRORS:
                     self.texture_counts["bitmap_errors"] += 1
                 else:
@@ -192,7 +192,7 @@ class LevelBuilder:
             mask = None
             if obj is not None and obj.class_hash == classes.MATERIAL:
                 try:
-                    mask = formats.parse_material(obj.body)["collision_mask"]
+                    mask = self.game.parse_material(obj.body)["collision_mask"]
                 except OBJECT_ERRORS:
                     pass
             self.mask_cache[name_hash] = mask
@@ -205,7 +205,7 @@ class LevelBuilder:
             obj = self.pack.by_name.get(name_hash)
             if obj is not None and obj.class_hash == classes.MATERIAL_ANIM:
                 try:
-                    links = formats.parse_link(obj.link)["links"]
+                    links = self.game.material_anim_links(obj)
                 except OBJECT_ERRORS:
                     links = []
                 for link in links:
@@ -263,9 +263,8 @@ class LevelBuilder:
         """Index of the object's entry in self.meshes, or None when the mesh cannot be read."""
         if obj.name_hash not in self.mesh_index:
             try:
-                link = formats.parse_link(obj.link)
-                parse = formats.parse_mesh_psp if self.pack.platform == "psp" else formats.parse_mesh
-                parsed = parse(link, obj.body)
+                link = self.game.parse_link(obj.link)
+                parsed = self.game.parse_mesh(link, obj.body)
                 invisible = bool(link.get("object_flags", 0) & formats.FLAG_INVISIBLE)
                 vertex_buffers = [_vertex_buffer(vb, invisible) for vb in parsed["vertex_buffers"]]
                 groups, bad_groups = _checked_groups(parsed, self._material_slots(obj, parsed))
@@ -290,16 +289,13 @@ class LevelBuilder:
                 self.mesh_index[obj.name_hash] = index
         return self.mesh_index[obj.name_hash]
 
-    def _parse_skin(self, skin):
-        return formats.parse_skin(skin.body, materials=self.pack.platform == "pc")
-
     def _skin_groups(self):
-        """For each mesh that a skin of the pack deforms, the material names of its groups (formats.parse_skin)."""
+        """For each mesh that a skin of the pack deforms, the material names of its groups (Game.parse_skin)."""
         if self.skin_groups is None:
             self.skin_groups = {}
             for skin in self.pack.of_class(classes.SKIN):
                 try:
-                    meshes, groups = self._parse_skin(skin)
+                    meshes, groups = self.game.parse_skin(skin.body)
                 except OBJECT_ERRORS:
                     continue  # counted under skin_errors when a node places the skin
                 for mesh, names in zip(meshes, groups):
@@ -322,7 +318,7 @@ class LevelBuilder:
             by_link_name = {}
             for slot, material in enumerate(found):
                 if material is not None and material.class_hash == classes.MATERIAL:
-                    by_link_name.setdefault(formats.parse_link(material.link)["link_name"], slot)
+                    by_link_name.setdefault(self.game.parse_link(material.link)["link_name"], slot)
             slots = [by_link_name.get(name, -1) for name in names]
         if len(materials) == 1 or len(materials) == len(groups):
             slots = [slot if slot != -1 else 0 if len(materials) == 1 else position
@@ -360,7 +356,7 @@ class LevelBuilder:
             return [] if index is None else [index]
         if kind == classes.SKIN:
             try:
-                names = self._parse_skin(target)[0]
+                names = self.game.parse_skin(target.body)[0]
             except OBJECT_ERRORS:
                 self.problems["skin_errors"] += 1
                 return []
@@ -369,7 +365,7 @@ class LevelBuilder:
             return [index for index in parts if index is not None]
         if kind == classes.LOD:
             try:
-                names = formats.parse_lod(target.body)["names"]
+                names = self.game.parse_lod(target)["names"]
             except OBJECT_ERRORS:
                 self.problems["lod_errors"] += 1
                 return []
@@ -385,26 +381,23 @@ class LevelBuilder:
                 self.problems["lods_without_mesh"] += 1
         return []
 
-    @staticmethod
-    def _empty_surface(obj):
+    def _empty_surface(self, obj):
         try:
-            return not formats.parse_surface(obj.body)["patches"]
+            return not self.game.parse_surface(obj.body)["patches"]
         except OBJECT_ERRORS:
             return False
 
-    @staticmethod
-    def _empty_lod(obj):
+    def _empty_lod(self, obj):
         try:
-            return not formats.parse_lod(obj.body)["names"]
+            return not self.game.parse_lod(obj)["names"]
         except OBJECT_ERRORS:
             return False
 
     def _triangle_count(self, obj):
         """Triangles of a mesh, or -1 when it cannot be read (used to pick a LOD's most detailed mesh)."""
         if obj.name_hash not in self.triangle_cache:
-            parse = formats.parse_mesh_psp if self.pack.platform == "psp" else formats.parse_mesh
             try:
-                parsed = parse(formats.parse_link(obj.link), obj.body)
+                parsed = self.game.parse_mesh(self.game.parse_link(obj.link), obj.body)
                 self.triangle_cache[obj.name_hash] = sum(group["face_count"] for group in parsed["groups"])
             except OBJECT_ERRORS:
                 self.triangle_cache[obj.name_hash] = -1
@@ -416,8 +409,8 @@ class LevelBuilder:
             return self.mesh_index[obj.name_hash]
         index = None
         try:
-            link = formats.parse_link(obj.link)
-            parsed = formats.parse_surface(obj.body)
+            link = self.game.parse_link(obj.link)
+            parsed = self.game.parse_surface(obj.body)
             # Patches are grouped by the collision mask of their material, so the collision layer can
             # show them by kind (-1 sorts the patches whose material is not in the pack first), then by
             # the material itself, which gives them their texture.
@@ -458,7 +451,7 @@ class LevelBuilder:
         shapes = [(shape, "Mesh_Z") for part in parts for shape in self.mesh_shapes.get(part, ())]
         if target.class_hash == classes.LOD:
             try:
-                lod = formats.parse_lod(target.body)
+                lod = self.game.parse_lod(target)
             except OBJECT_ERRORS:
                 lod = {"spheres": [], "boxes": []}  # already counted under lod_errors by mesh_parts
             shapes += [({"kind": "sphere", "sphere": item["sphere"], "mask": item["mask"]}, "Lod_Z")
@@ -513,8 +506,8 @@ class LevelBuilder:
         for obj in node_objects:
             entry = {"id": hex8(obj.name_hash), "parent": -1, "class": None, "object": None}
             try:
-                parsed = formats.parse_node(obj.body)
-                links = formats.parse_link(obj.link)["links"]
+                parsed = self.game.parse_node(obj.body)
+                links = self.game.parse_link(obj.link)["links"]
             except OBJECT_ERRORS:
                 self.problems["node_errors"] += 1
                 entry["world"] = list(IDENTITY)
@@ -590,7 +583,8 @@ class LevelBuilder:
             LEVEL_MARKER_KEY: LEVEL_SCHEMA_VERSION,
             "level": self.entry_name,
             "platform": pack.platform,
-            "titles": titles.titles(self.name),
+            "game": self.game.name,
+            "titles": self.game.titles(self.name),
             "source": {"pack_sha256": self.pack_sha256, "pack_version": pack.version, "extractor": __version__},
             "coverage": coverage,
             "materials": self.materials,
@@ -610,7 +604,7 @@ class LevelBuilder:
         found = set()
         for warp in self.pack.of_class(classes.WARP):
             try:
-                found.update(formats.parse_link(warp.link)["links"])
+                found.update(self.game.sky_links(warp, self.pack))
             except OBJECT_ERRORS:
                 self.problems["sky_errors"] += 1
         return found
@@ -623,7 +617,7 @@ class LevelBuilder:
         if holder is not None and holder.class_hash == classes.USER_DEFINE:
             try:
                 properties = formats.parse_userdefine(holder.body)
-                mission_hash = formats.parse_link(holder.link)["link_name"]
+                mission_hash = self.game.parse_link(holder.link)["link_name"]
             except OBJECT_ERRORS:
                 self.problems["property_errors"] += 1
         # The link name is the mission's name hash for mission objects; for other property texts it
@@ -687,7 +681,7 @@ def story_missions(pack, story):
     for holder in pack.of_class(classes.USER_DEFINE):
         try:
             properties = formats.parse_userdefine(holder.body)
-            mission = story.mission(formats.parse_link(holder.link)["link_name"])
+            mission = story.mission(pack.game.parse_link(holder.link)["link_name"])
         except OBJECT_ERRORS:
             continue
         if mission and "NEXTCHAPTER" in triggers.keys(properties):

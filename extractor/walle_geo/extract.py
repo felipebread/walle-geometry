@@ -2,7 +2,7 @@
 so they write the same files.
 
 Output folder contents:
-    <LEVEL>.json    one level file per level (levelfile.py); PSP levels are <LEVEL>.PSP.json
+    <LEVEL>.json    one level file per level (levelfile.py), named as level_name says
     manifest.json   the levels present, for the viewer's level list
     coverage.json   per level and in total: what was drawn and what was not
 
@@ -23,7 +23,7 @@ import tempfile
 import time
 
 from . import LEVEL_MARKER_KEY as LEVEL_MARKER
-from . import bigfile, config, levelfile, scene, story, titles  # noqa: F401 (story: cli reads STORY_FOLDER)
+from . import bigfile, config, games, levelfile, scene, story
 
 LOCK_NAME = ".extractor.lock"
 PREVIOUS_SUFFIX = ".previous"  # NAME.json.previous: the earlier file of a level whose extraction failed
@@ -70,21 +70,43 @@ class RunSummary:
 PSP_SUFFIX = ".PSP"
 
 
+def pack_name(pack_path):
+    return os.path.splitext(os.path.basename(pack_path))[0].upper()
+
+
 def level_name(pack_path):
-    """The level's name in the output: the pack name, with `.PSP` added for a PSP pack (several levels
-    exist in both builds and must not share a file)."""
-    stem, extension = os.path.splitext(os.path.basename(pack_path))
-    return stem.upper() + (PSP_SUFFIX if extension.lower() == config.PSP_LEVEL_EXTENSION else "")
+    """The level's name in the output: the pack name, then the game's suffix, then `.PSP` for a PSP
+    pack: CO_PLANT.WALLE, CO_PLANT.WALLE.PSP. Games and builds share pack names and must not share a file."""
+    game = _game_of(pack_path)
+    return (pack_name(pack_path) + (game.suffix if game else "")
+            + (PSP_SUFFIX if _platform_of(pack_path) == "psp" else ""))
 
 
-def base_name(name):
-    """The pack name behind a level name: CO_PLANT.PSP -> CO_PLANT."""
-    return name[:-len(PSP_SUFFIX)] if name.upper().endswith(PSP_SUFFIX) else name
+def _game_of(pack_path):
+    """The game (games.Game) of a pack, or None for one that cannot be read, which fails on its own when it is
+    extracted."""
+    try:
+        return games.of_version(bigfile.read_version(pack_path))
+    except OSError:
+        return None
+
+
+def _suffix_of(pack_path):
+    game = _game_of(pack_path)
+    return game.suffix if game else ""
+
+
+def base_name(name, game):
+    """The pack name behind a level name of `game`: CO_PLANT.WALLE.PSP -> CO_PLANT. Version 1.2 wrote WALL-E's levels
+    without the game's suffix."""
+    for suffix in (PSP_SUFFIX, game.suffix):
+        if suffix and name.upper().endswith(suffix):
+            name = name[:-len(suffix)]
+    return name
 
 
 def available_levels(cfg, platform=None):
-    """Level names found in the game folders, mapped to their pack paths: the PC build's under their
-    pack names and, when a PSP folder is set, the PSP build's as NAME.PSP. `platform` ("pc" or "psp")
+    """Level names (level_name) found in the game folders, mapped to their pack paths. `platform` ("pc" or "psp")
     keeps one build's levels only."""
     packs = []
     if platform in (None, "pc"):
@@ -155,19 +177,34 @@ def check_foreign_files(output_dir, names=()):
                                  % (output_dir, shown))
 
 
-def load_story(game_dir, packs):
+def installed_games(cfg):
+    """The games in the game folders: {games.Game: (folder, paths of its packs)}. PC and PSP builds are apart, as each
+    has its own scripts."""
+    found = {}
+    for folder, packs in ((cfg.game_dir, config.level_packs(cfg)), (cfg.psp_dir, config.psp_level_packs(cfg))):
+        for path in packs:
+            game = _game_of(path)
+            if game is not None:
+                found.setdefault(game, (folder, []))[1].append(path)
+    return found
+
+
+def has_story(cfg):
+    """True when the story scripts of any of the games are there."""
+    return any(story.script_folder(folder, game) for game, (folder, _packs) in installed_games(cfg).items())
+
+
+def load_story(game, folder, packs):
     """The story scripts of a game install, with the missions that advance the story collected
     from every level pack (a mission in one level can be the prerequisite of one in another).
     None when the scripts are missing; then mission names and required/optional stay unknown."""
-    if not game_dir:
-        return None
-    found = story.Story.load(game_dir)
+    found = story.Story.load(folder, game)
     if found is None:
         return None
     for path in packs:
         try:
             for mission in scene.story_missions(bigfile.BigFile.read(path), found):
-                found.add_story_mission(base_name(level_name(path)), mission)
+                found.add_story_mission(pack_name(path), mission)
         except (OSError, ValueError):
             continue  # an unreadable pack fails on its own when it is extracted
     return found
@@ -183,7 +220,7 @@ def extract_one(pack_path, output_dir, story_scripts=None):
     try:
         with open(pack_path, "rb") as handle:
             data = handle.read()
-        level = scene.build_level(bigfile.BigFile(data), base_name(result.name), hashlib.sha256(data).hexdigest(),
+        level = scene.build_level(bigfile.BigFile(data), pack_name(pack_path), hashlib.sha256(data).hexdigest(),
                                   story_scripts, result.name)
         encoded = levelfile.dumps(level)
         result.file = result.name + ".json"
@@ -256,10 +293,14 @@ def _read_levels(output_dir):
                 raise ValueError("the file name does not match the level name")
             _totals({name: coverage})
             levels[level["level"]] = (name, os.path.getsize(path), coverage, list(level.get("titles", [])),
-                                      level.get("platform", "pc"))
+                                      level.get("platform", "pc"), games.BY_NAME[level.get("game", games.WallE.name)])
         except (OSError, ValueError, KeyError, TypeError, AttributeError):
             ignored.append(name)
-    return levels, ignored
+    # A level written by 1.2 (WALL-E's, without the suffix) gives way to a newer file of it.
+    current = {(game, platform, base_name(name, game)) for name, (*_rest, platform, game) in levels.items()
+               if game.suffix in name}
+    return {name: level for name, level in levels.items()
+            if level[5].suffix in name or (level[5], level[4], base_name(name, level[5])) not in current}, ignored
 
 
 def _write_indexes(output_dir):
@@ -268,7 +309,8 @@ def _write_indexes(output_dir):
     manifest = {name: {"file": levels[name][0], "bytes": levels[name][1], "nodes": levels[name][2]["nodes"],
                        "nodes_drawn": levels[name][2]["nodes_drawn"], "triangles": levels[name][2]["triangles"],
                        "triggers": levels[name][2].get("triggers", 0), "titles": levels[name][3],
-                       "platform": levels[name][4], "order": titles.order(base_name(name))}
+                       "platform": levels[name][4], "game": levels[name][5].name,
+                       "order": games.order(levels[name][5], base_name(name, levels[name][5]))}
                 for name in sorted(levels)}
     coverage = {name: levels[name][2] for name in sorted(levels)}
     _write(os.path.join(output_dir, MANIFEST_NAME),
@@ -350,8 +392,11 @@ def extract_levels(cfg, names=None, on_event=None, cancelled=None):
     if names is None:
         chosen = sorted(levels)
     else:
-        chosen = [name.upper() for name in names]
-        unknown = [name for name in chosen if name not in levels]
+        # The game's suffix may be left out; the name then stands for that level of every game it is in.
+        matches = {name: [level for level, path in levels.items()
+                          if name.upper() in (level, level.replace(_suffix_of(path), "", 1))] for name in names}
+        chosen = [level for name in names for level in matches[name]]
+        unknown = [name for name in names if not matches[name]]
         if unknown:
             raise config.ConfigError("Unknown level(s): %s. Known levels: %s."
                                      % (", ".join(unknown), ", ".join(sorted(levels))))
@@ -364,18 +409,15 @@ def extract_levels(cfg, names=None, on_event=None, cancelled=None):
     summary = RunSummary(cfg.output_dir)
     with folder_lock(cfg.output_dir):
         check_foreign_files(cfg.output_dir, chosen)  # before anything is written
-        # Each build has its own story scripts (the PSP's are in its own GameTsc folder).
-        folders = {"pc": cfg.game_dir, "psp": cfg.psp_dir}
-        story_scripts = {platform: load_story(folder, [levels[name] for name in sorted(levels)
-                                                       if _platform_of(levels[name]) == platform])
-                         for platform, folder in folders.items()}
+        story_scripts = {game: load_story(game, folder, packs)
+                         for game, (folder, packs) in installed_games(cfg).items()}
         try:
             for position, name in enumerate(chosen, 1):
                 if cancelled is not None and cancelled():
                     summary.cancelled = True
                     break
                 notify("level_start", (name, position, len(chosen)))
-                result = extract_one(levels[name], cfg.output_dir, story_scripts[_platform_of(levels[name])])
+                result = extract_one(levels[name], cfg.output_dir, story_scripts.get(_game_of(levels[name])))
                 summary.results.append(result)
                 notify("level_done", (result, position, len(chosen)))
         finally:
@@ -391,9 +433,9 @@ def extract_levels(cfg, names=None, on_event=None, cancelled=None):
 # ----------------------------------------------------------------------------- shared wording
 def result_line(result):
     if not result.ok:
-        return "%-9s FAILED: %s" % (result.name, failure_text(result))
+        return "%-20s FAILED: %s" % (result.name, failure_text(result))
     c = result.coverage
-    return "%-9s %5d of %5d nodes drawn, %4d meshes, %7d triangles, %6.2f MB, %4.1f s" % (
+    return "%-20s %5d of %5d nodes drawn, %4d meshes, %7d triangles, %6.2f MB, %4.1f s" % (
         result.name, c["nodes_drawn"], c["nodes"], c["meshes_written"], c["triangles"],
         result.size / 1e6, result.seconds)
 

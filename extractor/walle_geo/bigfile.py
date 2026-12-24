@@ -1,5 +1,5 @@
-"""Reader for the game's packs (Zouna "BigFile"): `.DPC` of the PC build (version v1.291.03.06) and `.DPP`
-of the PSP build (v1.291.03.01). Reads only.
+"""Reader for the games' packs (Zouna "BigFile"): `.DPC` on PC, `.DPP` on PSP. The version text says which
+game and platform a pack is of (games). Reads only.
 
 All values are little-endian.
 
@@ -20,17 +20,15 @@ All values are little-endian.
 A pack has no file names. An object is found by the hash of its name; when a name occurs twice
 the game keeps the first one, and so does `by_name`.
 
-The PSP build's packs have this layout too, with two differences: no
+The PSP packs have this layout too, with two differences: no
 object is compressed, and the level flag at 0x100 is 0 in every pack. The classes are the same; what the
-objects hold differs for some (the PSP Mesh_Z keeps graphics-chip vertex streams, formats.parse_mesh_psp).
+objects hold differs for some (the PSP Mesh_Z keeps graphics-chip vertex streams, formats.parse_mesh_psp), and
+from game to game.
 """
 import struct
 
-from . import lz
+from . import games, lz
 
-VERSION = "v1.291.03.06 - Asobo Studio - Internal Cross Technology"       # PC build
-VERSION_PSP = "v1.291.03.01 - Asobo Studio - Internal Cross Technology"   # PSP build
-PLATFORMS = {VERSION: "pc", VERSION_PSP: "psp"}
 HEADER_SIZE = 0x800
 BLOCK_TABLE = 0x120
 MAX_BLOCKS = 64
@@ -39,6 +37,12 @@ OBJECT_HEADER = struct.Struct("<6I")
 
 class PackError(ValueError):
     """The file is not a pack this reader understands. The message says why."""
+
+
+def read_version(path):
+    """The version text at the start of a pack."""
+    with open(path, "rb") as handle:
+        return handle.read(0x100).split(b"\0", 1)[0].decode("latin-1", "replace")
 
 
 class PackObject:
@@ -74,10 +78,10 @@ class BigFile:
         if len(data) < HEADER_SIZE:
             raise PackError("file is smaller than a pack header")
         self.version = bytes(data[:0x100]).split(b"\0")[0].decode("latin-1")
-        if self.version not in PLATFORMS:
-            raise PackError("unsupported pack version %r (this reader handles %r and %r)"
-                            % (self.version[:60], VERSION, VERSION_PSP))
-        self.platform = PLATFORMS[self.version]   # "pc" or "psp"
+        self.game = games.of_version(self.version)
+        if self.game is None:
+            raise PackError("unsupported pack version %r" % self.version[:60])
+        self.platform = self.game.platform   # "pc" or "psp"
         level_flag, block_count = struct.unpack_from("<2I", data, 0x100)
         if block_count > MAX_BLOCKS:
             raise PackError("block count %d is over the limit of %d" % (block_count, MAX_BLOCKS))
