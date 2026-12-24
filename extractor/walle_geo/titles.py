@@ -1,38 +1,48 @@
-"""In-game titles of the level packs. Several story levels share
-one pack: HB_EARTH holds three, CO_PLANT and PZ_CHARM two each. Packs not listed (mini-game and
-challenge rooms, GLOBAL, MENU) keep their pack name only.
+"""In-game titles of the level packs, as on the game's loading screens, with their line breaks (~) as spaces. Several story
+levels share one pack: HB_EARTH holds three, CO_PLANT and PZ_CHARM two each. Packs not listed (GLOBAL, MENU and
+tests) keep their pack name only.
 
-Order: main story, then the extras, then the epilogue; `order` sorts the viewer's level list.
+Order: the chapters (Chapters.tsc), each pack at its first one, then the other packs as in Levels.tsc; `order` sorts the
+viewer's level list.
 """
 
 # pack -> titles, in the order they are played
 TITLES = (
-    ("TU_EARTH", ("BnL Tune-Up",)),
-    ("SL_TRUCK", ("Sandstorm Sprint",)),
-    ("HB_EARTH", ("Home Sweet Home", "Trash Sweet Trash", "Epilogue")),
-    ("CO_PLANT", ("Work Day", "Restoring Order")),
-    ("CO_PLAHI", ("Hidden Treasure",)),
-    ("PZ_CHARM", ("Shipyard", "Back to Shipyard")),
-    ("WO_EARTH", ("Taking Flight",)),
-    ("SL_SHIP", ("Surprise Departure",)),
-    ("MG_SHIP", ("Stowaway to Space",)),
-    ("PU_CAPT", ("EVE Pursuit",)),
-    ("MG_MO1", ("Clean Getaway",)),
-    ("TU_AXIOM", ("Life on the Axiom",)),
-    ("PZ_ERASE", ("Robot Rescue",)),
-    ("MG_FROG", ("Human Highway",)),
-    ("MG_POD", ("Pod Blaster",)),
-    ("WO_SPACE", ("Cosmic Speedway",)),
-    ("MG_MO2", ("Rogue Robots",)),
-    ("SL_JUNK", ("Trash Shoot",)),
-    ("CO_JUNK", ("Fixing Eve",)),
-    ("PZ_BOSS", ("Holo-Detector Dash",)),
-    ("MG_BUTT", ("A Robot's Last Stand",)),
-    ("WO_FINAL", ("Home Coming",)),
-    ("PG_TANK", ("Tanker Playground",)),
-    ("PG_ERASE", ("Repair Ward Playground",)),
-    ("WO_AXIOM", ("Lido-Deck Dash",)),
-    ("HB_AXIOM", ("Docking Bay",)),
+    ("TU_EARTH", ("BnL TUNE-UP",)),
+    ("SL_TRUCK", ("SANDSTORM SPRINT",)),
+    ("HB_EARTH", ("HOME SWEET HOME", "TRUCK SWEET TRUCK", "EPILOGUE")),
+    ("CO_PLANT", ("WORK DAY", "RESTORING ORDER")),
+    ("CO_PLAHI", ("HIDDEN TREASURE",)),
+    ("PZ_CHARM", ("SHIPYARD", "BACK TO SHIPYARD")),
+    ("PG_TANK", ("TANKER PLAYGROUND",)),
+    ("WO_EARTH", ("TAKING FLIGHT",)),
+    ("SL_SHIP", ("SURPRISE DEPARTURE",)),
+    ("MG_SHIP", ("STOWAWAY TO SPACE", "SPACESHIP SHOOTOUT")),
+    ("PU_CAPT", ("EVE PURSUIT",)),
+    ("MG_MO1", ("CLEAN GETAWAY",)),
+    ("TU_AXIOM", ("LIFE ON THE AXIOM",)),
+    ("PZ_ERASE", ("ROBOT RESCUE",)),
+    ("PG_ERASE", ("REPAIR-WARD PLAYGROUND",)),
+    ("MG_FROG", ("HUMAN HIGHWAY",)),
+    ("MG_POD", ("POD BLASTER",)),
+    ("WO_SPACE", ("COSMIC SPEEDWAY",)),
+    ("MG_MO2", ("ROGUE ROBOTS",)),
+    ("SL_JUNK", ("TRASH SHOOT",)),
+    ("CO_JUNK", ("FIXING EVE",)),
+    ("PZ_BOSS", ("HOLO-DETECTOR DASH",)),
+    ("MG_BUTT", ("A ROBOT'S LAST STAND",)),
+    ("WO_FINAL", ("HOME COMING",)),
+    ("WO_AXIOM", ("LIDO-DECK DASH",)),
+    ("WO_EXTIN", ("HIGH SPEED FLIGHT",)),
+    ("HB_AXIOM", ("DOCKING BAY",)),
+    ("PG_HUB", ("PLANT COLLECTION",)),
+    ("MP_RACE", ("WALL*E'S RACE",)),
+    ("MP_FROG", ("HEAVY TRAFFIC",)),
+    ("MP_SHOOT", ("SPACESHIP SHOOTOUT",)),
+    ("CH_EXAMP", ("PATTERN PUZZLE",)),
+    ("CH_SHOOT", ("SWITCH PUZZLE",)),
+    ("CH_SIMON", ("MEMORY PUZZLE",)),
+    ("CH_MEMO", ("COLOR-MATCH PUZZLE",)),
 )
 _BY_PACK = {pack: (position, titles) for position, (pack, titles) in enumerate(TITLES)}
 
