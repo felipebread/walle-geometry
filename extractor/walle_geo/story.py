@@ -16,7 +16,9 @@ and game-state lines do not make a mission required; they are kept as `effects` 
 it, because whether an ability is needed on a route is not in the scripts. Lines that name no mission
 (`... ALWAYS`) are ignored.
 
-Ratatouille has only Levels.tsc and Events.tsc, in the game folder itself.
+Up has the same scripts, but tells missions apart by chapter where WALL-E does by level (`UnlockNeed CHAPTER <chapter>
+MISSION <chapter> <mission>`; Chapters.tsc gives the packs of a chapter). Ratatouille has only Levels.tsc and
+Events.tsc, in the game folder itself. "Level" below stands for the chapter in Up.
 """
 import os
 import re
@@ -62,11 +64,19 @@ GAME_STATES = {"STORYENDED": "ends the story", "GAMEENDED": "ends the game (the 
 
 
 class Story:
-    def __init__(self, levels="", events="", chapters="", rtc=""):
+    def __init__(self, levels="", events="", chapters="", rtc="", by_chapter=False):
         self.level_of_pack = {}   # pack name -> level name, as in Levels.tsc
         for words in _words(levels):
             if words[0].lower() == "addlevel" and len(words) >= 3:
                 self.level_of_pack.setdefault(words[2].upper(), words[1].upper())
+        if by_chapter:            # -> chapter name, as in Chapters.tsc
+            pack_of_level = {level: pack for pack, level in self.level_of_pack.items()}
+            self.level_of_pack = {}
+            for words in _words(chapters):
+                at = {"addchapter": 4, "addchapterlevel": 2}.get(words[0].lower())
+                if at is not None and len(words) > at:
+                    level = words[at].upper()
+                    self.level_of_pack.setdefault(pack_of_level.get(level, level), words[1].upper())
         self.mission_names = {zouna_hash(name): name.upper()
                               for name in MISSION_TOKEN.findall(events + "\n" + chapters + "\n" + levels)}
         self.prerequisites = {}   # (level, mission) -> {(level, mission)}
@@ -78,7 +88,7 @@ class Story:
                 continue
             if len(upper) >= 7 and upper[1] == "MISSION" and upper[4] == "MISSION":
                 self.prerequisites.setdefault((upper[2], upper[3]), set()).add((upper[5], upper[6]))
-            elif len(upper) >= 6 and upper[1] == "LEVEL" and upper[3] == "MISSION":
+            elif len(upper) >= 6 and upper[1] in ("LEVEL", "CHAPTER") and upper[3] == "MISSION":
                 self.level_unlocks.add((upper[4], upper[5]))
             elif len(upper) >= 6 and upper[1] in ("ABILITY", "CHAPTERJUSTENDED", "GAMESTATE") and upper[3] == "MISSION":
                 effect = {"ABILITY": "unlocks the %s ability" % words[2].lower(),
@@ -106,7 +116,7 @@ class Story:
         for name in game.story_scripts:
             with open(_find(folder, name + ".tsc"), encoding="latin-1") as handle:
                 texts[name.lower()] = handle.read()
-        return cls(**texts)
+        return cls(by_chapter=game.missions_by_chapter, **texts)
 
     def level(self, pack_name):
         return self.level_of_pack.get(pack_name.upper(), pack_name.upper())

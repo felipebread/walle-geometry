@@ -211,7 +211,7 @@ def load_story(game, folder, packs):
 
 
 def _platform_of(pack_path):
-    return "psp" if pack_path.lower().endswith(config.PSP_LEVEL_EXTENSION) else "pc"
+    return "psp" if pack_path.lower().endswith((config.PSP_LEVEL_EXTENSION, config.PSP_OTHER_EXTENSION)) else "pc"
 
 
 def extract_one(pack_path, output_dir, story_scripts=None):

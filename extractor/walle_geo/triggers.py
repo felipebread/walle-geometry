@@ -26,10 +26,16 @@ OTHER_KEYS = {
     "MPEGAFTERCLOSE": "after the mission closes",
     "MPEGAFTERRTCAFTERCLOSE": "after the cutscene that follows the mission",
     "MPEGBETWEENLEVELS": "between two levels",
+    # Up
+    "RTCTIMELOSE": "when the time runs out",
+    "RTCINMISSION": "during the mission",
+    "RTCCHASE": "during the chase",
+    "RTCBEFOREMENUWINCHAMPMINI": "when the mini-game is won in a championship",
 }
 SCENE_KEYS = MAP_KEYS + (ZONE_KEY,) + MOVIE_KEYS + tuple(OTHER_KEYS)
-FAIL_KEYS = ("RTCBEFOREMENULOSE", "RTCLOSE", "RTCRESTART", "RTCFAIL", "RTCDREAMLOSE")
+FAIL_KEYS = ("RTCBEFOREMENULOSE", "RTCLOSE", "RTCRESTART", "RTCFAIL", "RTCDREAMLOSE", "RTCTIMELOSE")
 START_KEYS = ("RTCSTART", "RTCPRESTART", "MPEGPRESTART", "MPEGSTART")
+SCENE_WORD = {"RTCCHASE": 3}  # which word of the line names the scene, where it is not the second
 WHEN = {
     "RTCSTART": "when the mission starts",
     "RTCPRESTART": "before the mission starts",
@@ -80,8 +86,9 @@ def scenes(properties):
     found = []
     for line in properties:
         words = line.split()
-        if len(words) >= 2 and words[0].upper() in SCENE_KEYS:
-            found.append((words[0].upper(), words[1].upper()))
+        key = words[0].upper() if words else None
+        if key in SCENE_KEYS and len(words) > SCENE_WORD.get(key, 1):
+            found.append((key, words[SCENE_WORD.get(key, 1)].upper()))
     return found
 
 

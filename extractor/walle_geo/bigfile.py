@@ -1,4 +1,4 @@
-"""Reader for the games' packs (Zouna "BigFile"): `.DPC` on PC, `.DPP` on PSP. The version text says which
+"""Reader for the games' packs (Zouna "BigFile"): `.DPC` on PC, `.DPP` or `.DPS` on PSP. The version text says which
 game and platform a pack is of (games). Reads only.
 
 All values are little-endian.

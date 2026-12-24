@@ -2,7 +2,7 @@
 
 The viewer's first-run screen asks for the WORLD folder of a PC game and, optionally,
 of a PSP game. For the PC the game folder is accepted too; for the PSP its data folder (`PSP_GAME/USRDIR` of the
-disc, which holds WORLD and GameTsc) and the disc's root folder. Only WORLD/*.DPC (PC) or WORLD/*.DPP (PSP) are
+disc, which holds WORLD and GameTsc) and the disc's root folder. Only WORLD/*.DPC (PC) or WORLD/*.DPP or *.DPS (PSP) are
 needed, and, for mission and cutscene names, the story scripts in GameTsc/Story next to WORLD (Ratatouille: Levels.tsc
 and Events.tsc next to WORLD). No executable is needed: the pack header's version says which build the data is, and
 every pack is checked for it before anything is extracted.

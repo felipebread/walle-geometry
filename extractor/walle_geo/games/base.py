@@ -19,6 +19,7 @@ class Game:
     MISSION_TITLES = {}     # (pack name, mission name) -> title
     story_folder = ("GameTsc", "Story")  # where the story scripts are, in the folder that holds WORLD
     story_scripts = ("Levels", "Events", "Chapters", "Rtc")  # the ones that are read; all must be there
+    missions_by_chapter = False  # True when the scripts tell missions apart by chapter, not by level
     links_name_object = False  # True when a node's link header lists the object it places first
     always_skippable = False  # True when every cutscene and movie can be skipped; else the scripts say it (NOSKIP)
     surface_tolerance = surfaces.TOLERANCE
@@ -84,7 +85,8 @@ class OffsetGame(Game):
     material_bitmaps = None  # offset of the texture names in a Material_Z; the first one is the diffuse texture
 
     def is_hidden(self, render_flags):
-        # Ratatouille skips these when it draws a mesh.
+        # Ratatouille skips these when it draws a mesh. In the other games it is inferred: most of them are solid,
+        # half transparent and plain red or grey, as an invisible wall would look in an editor.
         return bool(render_flags & 0x80)
 
     def parse_node(self, body):

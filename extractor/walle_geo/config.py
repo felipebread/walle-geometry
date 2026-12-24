@@ -13,6 +13,8 @@ files go by default to `levelData` beside the program, the folder the viewer rea
 import json
 import os
 
+from . import bigfile, games
+
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG_NAME = "local.config.json"
 EXAMPLE_NAME = "local.config.example.json"
@@ -22,6 +24,7 @@ IGNORED_OUTPUT_ROOTS = ("levelData", "local", "level_data")  # level_data: the f
 LEVEL_FOLDER = "WORLD"
 LEVEL_EXTENSION = ".dpc"      # PC build
 PSP_LEVEL_EXTENSION = ".dpp"  # PSP build
+PSP_OTHER_EXTENSION = ".dps"  # PSP packs of Up; the PS2 builds use it too, and are not supported
 
 
 class ConfigError(Exception):
@@ -161,7 +164,14 @@ def save(game_dir, output_dir, root=REPO_ROOT, psp_dir=None):
 
 def pack_names(world, extension):
     """Sorted names of the packs of one build in a WORLD folder, by the build's extension."""
-    return sorted(name for name in os.listdir(world) if name.lower().endswith(extension))
+    names = [name for name in os.listdir(world) if name.lower().endswith(extension)]
+    if extension == PSP_LEVEL_EXTENSION:
+        for name in os.listdir(world):
+            if name.lower().endswith(PSP_OTHER_EXTENSION):
+                game = games.of_version(bigfile.read_version(os.path.join(world, name)))
+                if game is not None and game.platform == "psp":
+                    names.append(name)
+    return sorted(names)
 
 
 def _packs(folder, extension):
@@ -177,5 +187,5 @@ def level_packs(config):
 
 
 def psp_level_packs(config):
-    """Sorted full paths of the PSP level packs (WORLD/*.DPP), or [] when no PSP folder is set."""
+    """Sorted full paths of the PSP level packs (WORLD/*.DPP and *.DPS), or [] when no PSP folder is set."""
     return _packs(config.psp_dir, PSP_LEVEL_EXTENSION) if config.psp_dir else []
