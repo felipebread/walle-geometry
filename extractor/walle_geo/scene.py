@@ -151,6 +151,8 @@ class LevelBuilder:
                     self.problems["material_errors"] += 1
                 else:
                     entry["diffuse"] = [self.number(v) for v in parsed["diffuse"]]
+                    if any(parsed["emission"]):
+                        entry["emission"] = [self.number(v) for v in parsed["emission"]]
                     entry["bitmap"] = hex8(parsed["bitmaps"][0]) if parsed["bitmaps"][0] else None
                     entry["flags"] = parsed["render_flags"]
                     texture = self.bitmap(parsed["bitmaps"][0]) if parsed["bitmaps"][0] else None

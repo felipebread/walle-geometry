@@ -63,6 +63,7 @@ export interface LevelMesh {
 export interface LevelMaterial {
   id: string;
   diffuse?: number[];
+  emission?: number[];     // R, G, B: light the material gives off itself; absent when black
   bitmap?: string | null;
   flags?: number;          // render flags: 0x20 transparent, 0x40 alpha test, 0x1000 additive (inferred)
   texture?: number;        // index into Level.bitmaps
@@ -298,7 +299,8 @@ function checkMaterial(material: LevelMaterial, index: number, bitmapCount: numb
       material.texture < bitmapCount)) &&
     (material.uv_transform === undefined || isNumbers(material.uv_transform, 6)) &&
     (material.flags === undefined || isCount(material.flags)) &&
-    (material.diffuse === undefined || isNumbers(material.diffuse, 4));
+    (material.diffuse === undefined || isNumbers(material.diffuse, 4)) &&
+    (material.emission === undefined || isNumbers(material.emission, 3));
   if (!ok) fail(`Material ${index} is incomplete.`);
 }
 

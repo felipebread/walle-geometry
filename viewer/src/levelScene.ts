@@ -6,7 +6,8 @@
  *
  *  In the "texture" colour mode each material shows its diffuse texture tinted by its diffuse colour.
  *  Its render flags decide the rest: transparent (blended at the diffuse alpha), alpha-tested or
- *  additive; a bitmap with one-bit or full alpha is alpha-tested or blended as well. Parts without
+ *  additive; a bitmap with one-bit or full alpha is alpha-tested or blended as well. The colour of a point
+ *  is the game's: (diffuse x light + emission) x texture. Parts without
  *  texture coordinates, and materials without a texture, get the colour the "material" mode gives
  *  them. Textures are built the first time that mode is chosen. The game's material animations
  *  (blinking, scrolling, fading) are not applied: a material shows its stored state, so some additive
@@ -46,6 +47,14 @@ export interface SceneStats {
 const SINGLE_PASS = true;
 const PLAIN_COLOUR = 0x9fb2c6;
 const SURFACE_COLOUR = 0xc9b48c; // sand: surfaces are mostly ground
+
+/** three.js adds a material's emission after the texture; the game multiplies it with the texture. */
+function emitThroughTexture(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+    #ifdef USE_MAP
+      totalEmissiveRadiance *= sampledDiffuseColor.rgb;
+    #endif`);
+}
 
 interface Part {
   geometry: BufferGeometry;
@@ -242,7 +251,8 @@ export class LevelScene {
         const part = placement.part;
         materials = part.slots.map((slot) => (mode === "texture" && part.textured && this.texture(slot)
           ? this.texturedMaterial(slot)
-          : this.material(this.colourFor(mode === "texture" ? "material" : mode, placement.mesh, slot))));
+          : mode === "texture" ? this.material(this.colourFor("material", placement.mesh, slot), slot)
+          : this.material(this.colourFor(mode, placement.mesh, slot))));
         perPart.set(placement.part, materials);
       }
       // Always a list, even for one slot: three.js ignores geometry.groups for a single material
@@ -289,6 +299,7 @@ export class LevelScene {
         alphaTest: bitmap.transparency === "cutout" || (flags & FLAG_ALPHA_TEST) !== 0 ? 0.5 : 0,
         blending: additive ? AdditiveBlending : NormalBlending,
       });
+      this.emit(material, materialIndex);
       this.bases.set(material, {
         opacity: transparent ? Math.min(1, Math.max(0, diffuse[3])) : 1,
         blend: transparent || additive || bitmap.transparency === "blend",
@@ -314,12 +325,23 @@ export class LevelScene {
     return PLAIN_COLOUR;
   }
 
-  private material(colour: number): MeshLambertMaterial {
-    const key = `c${colour}`;
+  /** Give a material the emission of a level material, where that has one. */
+  private emit(material: MeshLambertMaterial, materialIndex: number): void {
+    const emission = this.level.materials[materialIndex]?.emission;
+    if (!emission) return;
+    material.emissive.setRGB(emission[0], emission[1], emission[2], SRGBColorSpace);
+    material.onBeforeCompile = emitThroughTexture;
+  }
+
+  /** A material of one colour; for the "texture" mode with the emission of a level material. */
+  private material(colour: number, emissionOf = -1): MeshLambertMaterial {
+    if (!this.level.materials[emissionOf]?.emission) emissionOf = -1;
+    const key = `c${colour}e${emissionOf}`;
     let material = this.materials.get(key);
     if (!material) {
       // Both sides are drawn, so geometry is also visible from behind and from outside the level.
       material = new MeshLambertMaterial({ color: colour, side: DoubleSide, forceSinglePass: SINGLE_PASS });
+      this.emit(material, emissionOf);
       this.materials.set(key, material);
     }
     return material;

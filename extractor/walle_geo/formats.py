@@ -135,6 +135,7 @@ def parse_collision_volume(body):
 
 # --------------------------------------------------------------------------- Material_Z
 MATERIAL_PARAMS_SIZE = 0x91
+MATERIAL_EMISSION = 16  # f32 R, G, B after the diffuse colour (bff's name): light the material gives off itself
 
 
 MATERIAL_COLLISION_MASK = 0x84  # the mask the game's surface and mesh tests read
@@ -154,6 +155,7 @@ def parse_material(body):
         raise FormatError("material body is too short")
     return {
         "diffuse": struct.unpack_from("<4f", body, 0),
+        "emission": struct.unpack_from("<3f", body, MATERIAL_EMISSION),
         "collision_mask": U32.unpack_from(body, MATERIAL_COLLISION_MASK)[0],
         "render_flags": U32.unpack_from(body, MATERIAL_RENDER_FLAGS)[0],
         "uv_transform": (struct.unpack_from("<2f", body, MATERIAL_UV_ROWS[0])
