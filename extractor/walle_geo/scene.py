@@ -30,6 +30,12 @@ def _columns(data, stride, start, size):
     return b"".join(data[i + start:i + start + size] for i in range(0, len(data), stride))
 
 
+def _add_colours(vertex_buffer, colours):
+    """Add vertex colours (bytes R, G, B per vertex), unless all are white, which changes nothing."""
+    if colours.strip(b"\xff"):
+        vertex_buffer["colours"] = levelfile.packed_array("u8", colours)
+
+
 def _vertex_buffer(vb, invisible):
     if "positions" in vb:   # PSP build: parse_mesh_psp already decoded the vertices
         out = {"count": vb["count"], "stride": 0, "positions": levelfile.packed_array("f32", vb["positions"])}
@@ -39,6 +45,7 @@ def _vertex_buffer(vb, invisible):
             out["uvs"] = levelfile.packed_array("f32", vb["uvs"])  # as on PC: v runs down the image
         if vb.get("skinned") and not invisible:
             out["skinned"] = True
+        _add_colours(out, vb.get("colours", b""))
         return out
     data, stride = vb["data"], vb["stride"]  # parse_mesh guarantees stride >= 12
     out = {"count": vb["count"], "stride": stride,
@@ -438,10 +445,11 @@ class LevelBuilder:
             self.collision["surface_patches_without_material"] += masks.count(None)
             if chunks:
                 vertex_buffers, index_buffers, groups = [], [], []
-                for number, (positions, indices, runs, uvs) in enumerate(chunks):
+                for number, (positions, indices, runs, uvs, colours) in enumerate(chunks):
                     vertex_buffers.append({"count": len(positions) // 3, "stride": 12, "positions": levelfile.packed_array(
                         "f32", struct.pack("<%df" % len(positions), *positions)), "uvs": levelfile.packed_array(
                         "f32", struct.pack("<%df" % len(uvs), *uvs))})
+                    _add_colours(vertex_buffers[-1], bytes(round(255 * min(1.0, max(0.0, c))) for c in colours))
                     index_buffers.append({"count": len(indices), "indices": levelfile.packed_array(
                         "u16", struct.pack("<%dH" % len(indices), *indices))})
                     for (mask, material), first, count in runs:

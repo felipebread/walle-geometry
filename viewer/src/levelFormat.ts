@@ -15,6 +15,7 @@ export interface LevelVertexBuffer {
   positions: PackedArray;
   normals?: PackedArray;
   uvs?: PackedArray;       // f32 x 2: diffuse texture coordinates, (0, 0) at the image's top left
+  colours?: PackedArray;   // u8 x 3: vertex colours R, G, B; absent when all are white (Up, Toy Story 3)
   skinned?: boolean;
 }
 
@@ -350,7 +351,8 @@ function checkMesh(mesh: LevelMesh, index: number, materialCount: number): void 
   for (const vb of mesh.vertex_buffers) {
     if (!isCount(vb?.count) || !isPacked(vb.positions, "f32", 3 * vb.count) ||
         (vb.normals !== undefined && !isPacked(vb.normals, "f32", 3 * vb.count)) ||
-        (vb.uvs !== undefined && !isPacked(vb.uvs, "f32", 2 * vb.count))) {
+        (vb.uvs !== undefined && !isPacked(vb.uvs, "f32", 2 * vb.count)) ||
+        (vb.colours !== undefined && !isPacked(vb.colours, "u8", 3 * vb.count))) {
       fail(`Mesh ${index} has a vertex buffer whose arrays do not match its vertex count.`);
     }
   }

@@ -150,17 +150,25 @@ def patch_error(points, edges, patch):
 def patch_uvs(surface, patch, steps_u, steps_v):
     """Texture coordinates of a patch's grid vertices (flat u, v pairs, in grid order), or None when
     the surface has no coordinates for it."""
-    uvs = surface.get("uvs")
-    indices = patch.get("uv_indices")
-    if not uvs or indices is None or max(indices) >= len(uvs):
+    return _corner_blend(surface.get("uvs"), patch.get("uv_indices"), steps_u, steps_v)
+
+
+def patch_colours(surface, patch, steps_u, steps_v):
+    """Vertex colours of a patch's grid vertices (flat r, g, b values from 0 to 1, in grid order), or None."""
+    return _corner_blend(surface.get("colours"), patch.get("colour_indices"), steps_u, steps_v)
+
+
+def _corner_blend(values, indices, steps_u, steps_v):
+    """The values of a patch's four corners, blended over its grid and flattened; None when an index has no value."""
+    if not values or indices is None or max(indices) >= len(values):
         return None
-    c00, c10, c11, c01 = (uvs[i] for i in indices)
+    c00, c10, c11, c01 = (values[i] for i in indices)
     out = []
     for j in range(steps_v + 1):
         v = j / steps_v
         for i in range(steps_u + 1):
             u = i / steps_u
-            for k in range(2):
+            for k in range(len(c00)):
                 out.append((1 - u) * (1 - v) * c00[k] + u * (1 - v) * c10[k] + u * v * c11[k] + (1 - u) * v * c01[k])
     return out
 
@@ -174,14 +182,15 @@ def tessellate(surface, max_vertices=65535):
 
 def tessellate_grouped(surface, keys, max_vertices=65535, counts=None, tolerance=TOLERANCE):
     """As tessellate, with the patches ordered by `keys` (one sortable key per patch, or None to keep
-    the pack order). Each chunk is (positions, indices, runs, uvs), where runs lists (key, first index,
+    the pack order). Each chunk is (positions, indices, runs, uvs, colours), where runs lists (key, first index,
     index count) for consecutive triangles of one key, and uvs holds a u, v pair per vertex (0, 0 for
-    a patch without coordinates). `counts`, when given, gets those patches added to its
+    a patch without coordinates) and colours the vertex colours (r, g, b per vertex, 1.0 for a patch without
+    any). `counts`, when given, gets those patches added to its
     "patches_without_uvs"."""
     order = range(len(surface["patches"]))
     if keys is not None:
         order = sorted(order, key=lambda number: keys[number])
-    chunks, positions, indices, runs, uvs, bad, without_uvs = [], [], [], [], [], 0, 0
+    chunks, positions, indices, runs, uvs, colours, bad, without_uvs = [], [], [], [], [], [], 0, 0
     for number in order:
         patch = surface["patches"][number]
         try:
@@ -190,8 +199,8 @@ def tessellate_grouped(surface, keys, max_vertices=65535, counts=None, tolerance
             bad += 1
             continue
         if len(positions) // 3 + len(grid) > max_vertices:
-            chunks.append((positions, indices, runs, uvs))
-            positions, indices, runs, uvs = [], [], [], []
+            chunks.append((positions, indices, runs, uvs, colours))
+            positions, indices, runs, uvs, colours = [], [], [], [], []
         base = len(positions) // 3
         for point in grid:
             positions.extend(point)
@@ -200,6 +209,7 @@ def tessellate_grouped(surface, keys, max_vertices=65535, counts=None, tolerance
             without_uvs += 1
             corner_uvs = [0.0] * (2 * len(grid))
         uvs.extend(corner_uvs)
+        colours.extend(patch_colours(surface, patch, steps_u, steps_v) or [1.0] * (3 * len(grid)))
         row = steps_u + 1
         first = len(indices)
         for j in range(steps_v):
@@ -214,7 +224,7 @@ def tessellate_grouped(surface, keys, max_vertices=65535, counts=None, tolerance
         else:
             runs.append([key, first, len(indices) - first])
     if indices:
-        chunks.append((positions, indices, runs, uvs))
+        chunks.append((positions, indices, runs, uvs, colours))
     if counts is not None:
         counts["patches_without_uvs"] = counts.get("patches_without_uvs", 0) + without_uvs
-    return [(p, i, [tuple(run) for run in r], t) for p, i, r, t in chunks], bad
+    return [(p, i, [tuple(run) for run in r], t, c) for p, i, r, t, c in chunks], bad

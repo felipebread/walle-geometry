@@ -385,7 +385,8 @@ def _psp_groups(reader, link, mesh):
         if vtype is None:
             continue
         stride, fields = ge.vertex_layout(vtype)
-        unique, order, positions, normals, uvs, triangles = {}, [], [], [], [], []
+        coloured = (vtype >> 2) & 7 == ge.COLOUR_4444
+        unique, order, positions, normals, uvs, colours, triangles = {}, [], [], [], [], bytearray(), []
         raw_order = []
         for prim, offset, count in draws:
             if offset + count * stride > len(stream):
@@ -403,6 +404,8 @@ def _psp_groups(reader, link, mesh):
                 normals.extend(normal if normal else (0.0, 0.0, 0.0))
                 if uv:
                     uvs.extend(uv)
+                if coloured:
+                    colours += ge.vertex_colour(record, 0, fields)
         remap = [unique[bytes(record)] for record in raw_order]
         indices = []
         for a, b, c in triangles:
@@ -418,6 +421,8 @@ def _psp_groups(reader, link, mesh):
             buffer["normals"] = struct.pack("<%df" % len(normals), *normals)
         if uvs:
             buffer["uvs"] = struct.pack("<%df" % len(uvs), *uvs)
+        if coloured:
+            buffer["colours"] = bytes(colours)
         if "weights" in fields:
             buffer["skinned"] = True
         mesh["groups"].append({"vb": len(mesh["vertex_buffers"]), "ib": len(mesh["index_buffers"]), "flags": 0,
@@ -484,6 +489,7 @@ def parse_skin(body, materials=True):
 # --------------------------------------------------------------------------- Surface_Z
 SURFACE_PATCH_SIZE = 176
 SURFACE_EDGE = struct.Struct("<4H")
+SURFACE_PATCH_COLOURS = 136  # 4 x u16: indices into the surface's colours, corners in the same order
 SURFACE_PATCH_UVS = 152  # first of the 8 u16 texture coordinate indices of a patch
 
 
@@ -497,6 +503,9 @@ def parse_surface(body):
     has 8 indices into it (bff's `displacement_indices`, patch bytes 152 to 167): the first four are
     the diffuse coordinates of its corners P00, P10, P11, P01 (the order is inferred from where
     neighbouring patches meet), the last four a second set in an atlas, probably for a light map.
+    `colours` is the surface's list of vertex colours (R, G, B as f32 from 0 to 1). A patch names one for
+    each corner in `colour_indices` (bff's `color_indices`), in the same order; Up's code blends them over
+    the patch. Only Up and Toy Story 3 have any that are not white.
     The other arrays after the edges (normals, a draw table, a collision index) are skipped.
     """
     reader = Reader(body)
@@ -516,18 +525,19 @@ def _surface_patches(reader, points):
         # The last word names the patch's MaterialAnim_Z; the game resolves it to the material whose
         # mask its surface tests read.
         patches.append({"flags": flags, "edges": edges,
+                        "colour_indices": struct.unpack_from("<4H", record, SURFACE_PATCH_COLOURS),
                         "uv_indices": struct.unpack_from("<4H", record, SURFACE_PATCH_UVS),
                         "material_anim": U32.unpack_from(record, SURFACE_PATCH_SIZE - 4)[0]})
     edges = [SURFACE_EDGE.unpack(reader.take(8)) for _ in range(reader.u32())]
     reader.skip_array(12)
-    reader.skip_array(12)
+    colours = reader.vectors()
     count = reader.u32()
     uvs = [struct.unpack_from("<2f", body, reader.pos + 8 * i) for i in range(count)]
     reader.take(8 * count)
     for size in (2, 32):
         reader.skip_array(size)
     reader.take(1)  # collision index follows when this flag is set; not needed to draw
-    return {"points": points, "patches": patches, "edges": edges, "uvs": uvs}
+    return {"points": points, "patches": patches, "edges": edges, "uvs": uvs, "colours": colours}
 
 
 # --------------------------------------------------------------------------- Spline_Z
