@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>WALL-E (PC, PSP) Level Viewer & Extractor</h1>
+<h1>Asobo Pixar (PC, PSP) Level Viewer & Extractor</h1>
 
 <p><strong>Level extractor and viewer for Ratatouille, WALL-E, Up and Toy Story 3 by Asobo Studio, on PC and PSP.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
 
@@ -24,9 +24,9 @@
 
 **1.** Download the viewer setup from the [Releases page](https://github.com/felipebread/walle-geometry/releases) and run it. The installer is unsigned, so Windows SmartScreen may show a warning.
 
-**2.** During setup, choose a folder you can write to without administrator privileges. The default is `%LOCALAPPDATA%\Programs\WALL-E Level Viewer`. The installer creates a Start menu shortcut and offers a desktop shortcut.
+**2.** During setup, choose a folder you can write to without administrator privileges. The default is `%LOCALAPPDATA%\Programs\Asobo Pixar Level Viewer`. The installer creates a Start menu shortcut and offers a desktop shortcut.
 
-**3.** Open **WALL-E Level Viewer**. On first start, choose the game files you want to view:
+**3.** Open **Asobo Pixar Level Viewer**. On first start, choose the game files you want to view:
 
 - For PC levels, select **Choose the WORLD folder…** and pick the game's `WORLD` folder or the game folder containing it. For WALL-E on Steam, that is the inner `WALL E\WALL-E` folder, not the outer `WALL E`.
 - For PSP levels, select **Add the PSP's folder…** and pick the disc root, `PSP_GAME/USRDIR`, or its `WORLD` folder.
@@ -96,7 +96,7 @@ While the help, a notice or the setup screen is open, **Tab** moves only between
 
 [Public Domain](LICENSE)
 
-All rights from the target files belong to their respective owners.
+All rights from the target files belong to their respective owners. This project is unofficial and not affiliated with Asobo Studio, Disney or Pixar.
 
 Chromium, Electron, NSIS and three.js are distributed under their own licenses, available under /licenses
 

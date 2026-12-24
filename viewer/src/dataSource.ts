@@ -1,4 +1,4 @@
-/** Where level files come from: the level folder the app was opened with (walle://app/levelData/), or files picked on this computer.
+/** Where level files come from: the level folder the app was opened with (asobo-viewer://app/levelData/), or files picked on this computer.
  *  Either way the files stay on this computer. */
 
 export interface LevelEntry {

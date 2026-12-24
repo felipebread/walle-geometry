@@ -160,7 +160,7 @@ const info = element<HTMLDivElement>("info");
 const infoBody = element<HTMLDivElement>("infoBody");
 
 // Remembered between visits. Storage can be unavailable (private windows), so every access is guarded.
-const SETTINGS_KEY = "walle-level-viewer";
+const SETTINGS_KEY = "asobo-viewer";
 interface Settings {
   level?: string; opacity?: string; colour?: string; collision?: boolean; collisionOpacity?: string; sky?: boolean;
   flyKey?: string; hideKey?: string; // KeyboardEvent.code values
@@ -191,8 +191,8 @@ function saveSettings(): void {
 
 const viewer = new Viewer(element<HTMLCanvasElement>("view"));
 // Development only (not in the built viewer): lets the console place the camera, e.g.
-// walleViewer.lookFrom([0, 10, 0], [0, 0, -50]).
-if (import.meta.env.DEV) (window as unknown as { walleViewer: Viewer }).walleViewer = viewer;
+// levelViewer.lookFrom([0, 10, 0], [0, 0, -50]).
+if (import.meta.env.DEV) (window as unknown as { levelViewer: Viewer }).levelViewer = viewer;
 let entries: LevelEntry[] = [];
 let current: LevelScene | null = null;
 let currentTriggers: TriggerScene | null = null;

@@ -1,10 +1,10 @@
 """Local settings: where the game is installed and where extracted data goes.
 
 Settings come from `local.config.json` in the repository root, when there is one (git-ignored). The environment
-variable WALLE_GAME_DIR overrides `game_dir`. Relative paths are resolved against the repository root. The GUI reads
+variable ASOBO_VIEWER_GAME_DIR overrides `game_dir`. Relative paths are resolved against the repository root. The GUI reads
 and writes the same file. The command line's --game, --psp and --out replace the file.
 
-The PSP build is optional: `psp_dir` (or WALLE_PSP_DIR) is the folder that holds its WORLD and GameTsc
+The PSP build is optional: `psp_dir` (or ASOBO_VIEWER_PSP_DIR) is the folder that holds its WORLD and GameTsc
 folders (PSP_GAME/USRDIR of the disc). When set, its levels are extracted as well; their names end in .PSP.
 
 In the installed viewer this extractor is `resources/extractor`, beside the program's `app.asar`. There the level
@@ -46,7 +46,7 @@ def settings_file_hint(root=REPO_ROOT):
     source checkout); empty in the installed viewer, which has none."""
     if not os.path.isfile(os.path.join(root, EXAMPLE_NAME)):
         return ""
-    return (" It can also come from %s (a copy of %s with \"game_dir\" set) or from WALLE_GAME_DIR."
+    return (" It can also come from %s (a copy of %s with \"game_dir\" set) or from ASOBO_VIEWER_GAME_DIR."
             % (CONFIG_NAME, EXAMPLE_NAME))
 
 
@@ -123,18 +123,18 @@ def read_file(root=REPO_ROOT):
 
 def stored(root=REPO_ROOT, environ=None):
     """The settings as written, before any checking: (game_dir, output_dir, source of game_dir).
-    Both front ends start from this, so WALLE_GAME_DIR overrides the file for both."""
+    Both front ends start from this, so ASOBO_VIEWER_GAME_DIR overrides the file for both."""
     environ = os.environ if environ is None else environ
     data = read_file(root)
-    if environ.get("WALLE_GAME_DIR"):
-        return environ["WALLE_GAME_DIR"], data.get("output_dir"), "WALLE_GAME_DIR"
+    if environ.get("ASOBO_VIEWER_GAME_DIR"):
+        return environ["ASOBO_VIEWER_GAME_DIR"], data.get("output_dir"), "ASOBO_VIEWER_GAME_DIR"
     return data.get("game_dir"), data.get("output_dir"), CONFIG_NAME
 
 
 def stored_psp(root=REPO_ROOT, environ=None):
-    """The PSP data folder as written (WALLE_PSP_DIR overrides the file), or None."""
+    """The PSP data folder as written (ASOBO_VIEWER_PSP_DIR overrides the file), or None."""
     environ = os.environ if environ is None else environ
-    value = environ.get("WALLE_PSP_DIR") or read_file(root).get("psp_dir")
+    value = environ.get("ASOBO_VIEWER_PSP_DIR") or read_file(root).get("psp_dir")
     return value if isinstance(value, str) and value.strip() else None
 
 

@@ -2,7 +2,7 @@
  *  Python, checking a picked game folder and running the extractor. No Electron here, so tests run it in Node;
  *  desktop/main.ts adds the folder dialogs and answers the page's requests.
  *
- *  The page never runs anything itself: it asks the main process through `walle://app/setup/...` requests, and
+ *  The page never runs anything itself: it asks the main process through `asobo-viewer://app/setup/...` requests, and
  *  the main process starts the Python extractor, which only reads the game folder and writes the level folder. */
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -221,7 +221,7 @@ function runForText(command: string, args: string[]): string | null {
 }
 
 // ----------------------------------------------------------------------------- the extractor
-/** What the extractor's `inspect` says about a picked folder (extractor/walle_geo/gamefolder.py). */
+/** What the extractor's `inspect` says about a picked folder (extractor/asobo_viewer/gamefolder.py). */
 export interface GameFolder {
   ok: boolean;
   platform?: "pc" | "psp";

@@ -40,7 +40,7 @@ export function menuTemplate(packaged: boolean, actions: MenuActions): TopMenu[]
     },
     {
       label: "&About",
-      submenu: [{ label: "&About WALL-E Level Viewer", click: actions.about }],
+      submenu: [{ label: "&About Asobo Pixar Level Viewer", click: actions.about }],
     },
   ];
   if (!packaged) {
@@ -97,6 +97,7 @@ export function menuProblems(actual: MenuSummary[], expected: MenuSummary[]): st
 export function aboutDetail(versions: { electron?: string; chrome?: string }): string {
   return [
     "Level viewer for Ratatouille, WALL-E, Up and Toy Story 3 (PC, PSP).",
+    "Unofficial: not made by or affiliated with Asobo Studio, Disney or Pixar.",
     "",
     "Public domain (the Unlicense). Electron, Chromium, NSIS and three.js are under their own licences, in the licenses folder.",
     "",

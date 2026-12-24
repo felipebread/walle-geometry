@@ -1,4 +1,4 @@
-"""Command line of the extractor. The WALL-E Level Viewer runs it to extract the levels; it also runs on its own."""
+"""Command line of the extractor. The Asobo Pixar Level Viewer runs it to extract the levels; it also runs on its own."""
 import argparse
 import importlib.util
 import json

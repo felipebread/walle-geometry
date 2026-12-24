@@ -114,6 +114,7 @@
 
 ## Unreleased:
 
+- Renamed to **Asobo Pixar Level Viewer**. It installs beside WALL-E Level Viewer, with its own settings and bookmarks. Level files extracted with version 1.2 still open.
 - Added the levels of Ratatouille (PC), Up (PC and PSP) and Toy Story 3 (PSP), with their titles, missions and cutscenes. The level list is grouped by game and in the games' own order. Support for these games is experimental.
 - Materials that glow are drawn that way, in WALL-E too: the screens on the Axiom, for example, were black.
 - Fixed the textures of characters and other skinned objects, in WALL-E too. Parts that were grey now have their texture. Extract the levels again to see it.
