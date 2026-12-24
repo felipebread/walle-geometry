@@ -16,9 +16,9 @@ and game-state lines do not make a mission required; they are kept as `effects` 
 it, because whether an ability is needed on a route is not in the scripts. Lines that name no mission
 (`... ALWAYS`) are ignored.
 
-Up has the same scripts, but tells missions apart by chapter where WALL-E does by level (`UnlockNeed CHAPTER <chapter>
-MISSION <chapter> <mission>`; Chapters.tsc gives the packs of a chapter). Ratatouille has only Levels.tsc and
-Events.tsc, in the game folder itself. "Level" below stands for the chapter in Up.
+Up and Toy Story 3 have the same scripts, but tell missions apart by chapter where WALL-E does by level
+(`UnlockNeed CHAPTER <chapter> MISSION <chapter> <mission>`; Chapters.tsc gives the packs of a chapter). Ratatouille has
+only Levels.tsc and Events.tsc, in the game folder itself. "Level" below stands for the chapter in Up and Toy Story 3.
 """
 import os
 import re

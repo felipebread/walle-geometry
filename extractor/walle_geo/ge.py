@@ -7,7 +7,7 @@ out in the group header (formats.parse_mesh_psp).
 
 Vertex type (the GE's VERTEXTYPE word), the bits used here:
     bits 0-1    texture coordinates: 0 none, 1 u8 x 2, 2 u16 x 2, 3 f32 x 2
-    bits 2-4    colour: 0 none, 4 565, 5 5551, 6 4444, 7 8888
+    bits 2-4    colour: 0 none, 4 565, 5 5551, 6 4444, 7 8888 (only Toy Story 3 has them; not drawn)
     bits 5-6    normal: 0 none, 1 s8 x 3, 2 s16 x 3, 3 f32 x 3
     bits 7-8    position: 1 s8 x 3, 2 s16 x 3, 3 f32 x 3
     bits 9-10   bone weights: 0 none, 1 u8, 2 u16, 3 f32
@@ -40,10 +40,10 @@ class GeError(ValueError):
 
 def vertex_layout(vtype):
     """(stride, fields) for a vertex type. `fields` maps a name to (offset, struct letter, count).
-    Raises GeError for a type the game's data never uses (colour, indices, morphing, through mode)."""
+    Raises GeError for a type the games' data never uses (indices, morphing, through mode)."""
     texture, colour, normal, position, weights = vtype & 3, (vtype >> 2) & 7, (vtype >> 5) & 3, (vtype >> 7) & 3, (vtype >> 9) & 3
-    if colour or (vtype >> 11) & 3 or (vtype >> 18) & 7 or vtype & (1 << 23):
-        raise GeError("vertex type %#x uses colours, indices, morphing or through mode" % vtype)
+    if 0 < colour < 4 or (vtype >> 11) & 3 or (vtype >> 18) & 7 or vtype & (1 << 23):
+        raise GeError("vertex type %#x uses unknown colours, indices, morphing or through mode" % vtype)
     if position == 0:
         raise GeError("vertex type %#x has no position" % vtype)
     fields, offset, widest = {}, 0, 1
@@ -59,6 +59,8 @@ def vertex_layout(vtype):
         place("weights", _SIZES[weights], ((vtype >> 14) & 7) + 1, "BHf"[weights - 1])
     if texture:
         place("texture", _SIZES[texture], 2, "BHf"[texture - 1])
+    if colour:
+        place("colour", 4 if colour == 7 else 2, 1, "I" if colour == 7 else "H")
     if normal:
         place("normal", _SIZES[normal], 3, _CODES[normal])
     place("position", _SIZES[position], 3, _CODES[position])
