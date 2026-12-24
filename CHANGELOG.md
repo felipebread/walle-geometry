@@ -111,3 +111,10 @@
 - Reduced the number of draw calls for collision outlines and transparent surfaces to make camera movement smoother.
 - The coordinate readout now shows the node ID when you point at a collision outline.
 - The 3D view now adjusts its resolution when you move the window between monitors with different display scaling.
+
+## Unreleased:
+
+- Added the levels of Ratatouille (PC), Up (PC and PSP) and Toy Story 3 (PSP), with their titles, missions and cutscenes. The level list is grouped by game and in the games' own order. Support for these games is experimental.
+- Materials that glow are drawn that way, in WALL-E too: the screens on the Axiom, for example, were black.
+- Fixed the textures of characters and other skinned objects, in WALL-E too. Parts that were grey now have their texture. Extract the levels again to see it.
+- Level titles are written as in the games: "Trash Sweet Trash" is now "TRUCK SWEET TRUCK". Added the titles that were missing.

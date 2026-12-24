@@ -1,8 +1,8 @@
 <div align="center">
 
-<h1>WALL-E (PC, PSP) Level Viewer & extractor</h1>
+<h1>WALL-E (PC, PSP) Level Viewer & Extractor</h1>
 
-<p><strong>Data extractor and viewer for the DPC and DPP file formats used by WALL-E on PC and PSP, respectively.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
+<p><strong>Level extractor and viewer for Ratatouille, WALL-E, Up and Toy Story 3 by Asobo Studio, on PC and PSP.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
 
 <p>Current build: <code>Version 1.2</code></p>
 
@@ -20,7 +20,7 @@
 
 ## Usage
 
-**0.** Install Python 3.8 or newer from the [official website](https://www.python.org/downloads/) if you don't already have it. The extractor needs Python, which is not included with the viewer. On Windows, tick **Add Python to PATH** during Python setup. You will also need your own WALL-E PC or PSP game files.
+**0.** Install Python 3.8 or newer from the [official website](https://www.python.org/downloads/) if you don't already have it. The extractor needs Python, which is not included with the viewer. On Windows, tick **Add Python to PATH** during Python setup. You will also need your own files of one of the [games](#supported-games).
 
 **1.** Download the viewer setup from the [Releases page](https://github.com/felipebread/walle-geometry/releases) and run it. The installer is unsigned, so Windows SmartScreen may show a warning.
 
@@ -28,16 +28,16 @@
 
 **3.** Open **WALL-E Level Viewer**. On first start, choose the game files you want to view:
 
-- For PC levels, select **Choose the WORLD folder…** and pick the game's `WORLD` folder or the game folder containing it. On Steam, that is the inner `WALL E\WALL-E` folder, not the outer `WALL E`.
+- For PC levels, select **Choose the WORLD folder…** and pick the game's `WORLD` folder or the game folder containing it. For WALL-E on Steam, that is the inner `WALL E\WALL-E` folder, not the outer `WALL E`.
 - For PSP levels, select **Add the PSP's folder…** and pick the disc root, `PSP_GAME/USRDIR`, or its `WORLD` folder.
 
-You can select either version or both. Click **Extract levels** and wait for extraction to finish. Choose a level from the **Level** list; PSP levels have a `.PSP` suffix. If Python was not found, install it and restart the viewer.
+You can select a PC game, a PSP game or both. Click **Extract levels** and wait for extraction to finish. Choose a level from the **Level** list; the list is grouped by game. To add another game, open **Level files…**, pick its folder and extract again: the levels already there stay. If Python was not found, install it and restart the viewer.
 
 The viewer reads your game files without changing them and stores the extracted level files locally in a `levelData` folder next to the program. Nothing is uploaded. To use a different location, select **Another folder for the level files…** before extracting. Use **Level files…** in the viewer to extract again or add another game folder. You can cancel extraction; levels already extracted remain available. No game files or extracted levels are included in the download.
 
 ## Features
 
-- Extract PC `.DPC` and PSP `.DPP` levels into JSON files.
+- Extract PC and PSP levels into JSON files.
 - Explore meshes, surfaces, textures, trigger boxes, collision, splines and markers for lights and effects. Toggle layers and adjust their opacity.
 - Filter triggers by names, missions, cutscenes and other properties; click a box for its details.
 - Measure distances, inspect coordinates and save camera bookmarks for each level.
@@ -52,6 +52,19 @@ Open **Display** in the side panel to adjust two settings. The viewer remembers 
 ### Level details
 
 The viewer shows a static representation of the level. Skinned objects appear in their rest pose and some surfaces are approximated; trigger and collision displays are aids for exploration, not guarantees of in-game behavior. Story scripts, when available alongside the game files, provide additional mission and cutscene information.
+
+### Supported games
+
+| Game | Files | Shown as |
+| --- | --- | --- |
+| Ratatouille (PC, experimental) | `.DPC` | `NAME.RAT` |
+| WALL-E (PC) | `.DPC` | `NAME.WALLE` |
+| WALL-E (PSP) | `.DPP` | `NAME.WALLE.PSP` |
+| Up (PC, experimental) | `.DPC` | `NAME.UP` |
+| Up (PSP, experimental) | `.DPS` | `NAME.UP.PSP` |
+| Toy Story 3 (PSP, experimental) | `.DPP` | `NAME.TS3.PSP` |
+
+One version of each was tested; others may be refused as another version.
 
 ## Controls
 
@@ -74,8 +87,8 @@ While the help, a notice or the setup screen is open, **Tab** moves only between
 
 ## Troubleshooting and uninstalling
 
-- If a folder is refused, check that it is from the PC or PSP version and contains the game's level packs. The setup screen reports what it found.
-- If mission or cutscene names are missing from PC levels, check that `GameTsc/Story` is present next to the `WORLD` folder, then extract again.
+- If a folder is refused, check that it is from one of the [supported versions](#supported-games) and contains the game's level packs. The setup screen reports what it found.
+- If mission or cutscene names are missing, check that `GameTsc/Story` (in Ratatouille, `Levels.tsc` and `Events.tsc`) is present next to the `WORLD` folder, then extract again.
 - If the level folder is not writable, choose another folder in the extraction screen. If the viewer reports that the level files were made by another version, extract them again.
 - To uninstall, use Windows' installed apps list. The uninstaller asks whether to remove the default extracted levels and viewer settings; the default answer is **No**. A level folder you chose elsewhere is not deleted.
 
