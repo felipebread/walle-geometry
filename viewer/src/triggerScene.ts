@@ -67,7 +67,8 @@ function searchText(trigger: LevelTrigger): string {
     for (const scene of trigger.scenes) {
       flags.push(scene.scene, scene.key, scene.kind, scene.avoid, scene.noskip === true ? "noskip" : scene.noskip === false ? "skippable" : "");
     }
-    text = [trigger.label, trigger.category, trigger.mission ?? "", ...(trigger.effects ?? []), ...flags, ...trigger.properties]
+    text = [trigger.label, trigger.category,
+      trigger.mission ?? "", trigger.mission_title ?? "", ...(trigger.effects ?? []), ...flags, ...trigger.properties]
       .join("\n").toLowerCase();
     searchTexts.set(trigger, text);
   }

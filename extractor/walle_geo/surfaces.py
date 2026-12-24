@@ -97,11 +97,11 @@ def patch_steps(curves, tolerance=TOLERANCE):
     return max(across, flat), max(up, flat)
 
 
-def patch_grid(points, edges, patch):
+def patch_grid(points, edges, patch, tolerance=TOLERANCE):
     """Vertices (rows from bottom to top), and the cells along u (bottom to top edge) and v of one patch."""
     curves = _curves(points, edges, patch)
     bottom, right, top, left = curves
-    steps_u, steps_v = patch_steps(curves)
+    steps_u, steps_v = patch_steps(curves, tolerance)
     p00, p10, p01, p11 = bottom[0], bottom[3], top[0], top[3]
     grid = []
     for j in range(steps_v + 1):
@@ -172,7 +172,7 @@ def tessellate(surface, max_vertices=65535):
     return [(chunk[0], chunk[1]) for chunk in chunks], bad
 
 
-def tessellate_grouped(surface, keys, max_vertices=65535, counts=None):
+def tessellate_grouped(surface, keys, max_vertices=65535, counts=None, tolerance=TOLERANCE):
     """As tessellate, with the patches ordered by `keys` (one sortable key per patch, or None to keep
     the pack order). Each chunk is (positions, indices, runs, uvs), where runs lists (key, first index,
     index count) for consecutive triangles of one key, and uvs holds a u, v pair per vertex (0, 0 for
@@ -185,7 +185,7 @@ def tessellate_grouped(surface, keys, max_vertices=65535, counts=None):
     for number in order:
         patch = surface["patches"][number]
         try:
-            grid, steps_u, steps_v = patch_grid(surface["points"], surface["edges"], patch)
+            grid, steps_u, steps_v = patch_grid(surface["points"], surface["edges"], patch, tolerance)
         except PatchError:
             bad += 1
             continue

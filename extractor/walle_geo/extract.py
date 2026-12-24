@@ -76,7 +76,7 @@ def pack_name(pack_path):
 
 def level_name(pack_path):
     """The level's name in the output: the pack name, then the game's suffix, then `.PSP` for a PSP
-    pack: CO_PLANT.WALLE, CO_PLANT.WALLE.PSP. Games and builds share pack names and must not share a file."""
+    pack: CT.RAT, CO_PLANT.WALLE, CO_PLANT.WALLE.PSP. Games and builds share pack names and must not share a file."""
     game = _game_of(pack_path)
     return (pack_name(pack_path) + (game.suffix if game else "")
             + (PSP_SUFFIX if _platform_of(pack_path) == "psp" else ""))

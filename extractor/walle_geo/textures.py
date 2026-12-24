@@ -93,7 +93,11 @@ def decode_psp(link, body):
 def decode(link, body):
     """(width, height, format, transparency, levels, data) of a Bitmap_Z: `format` is dxt1, dxt5 or
     rgba8, `levels` lists (width, height, offset, size) per mip level into `data`."""
-    bitmap = formats.parse_bitmap(link, body)
+    return decode_bitmap(formats.parse_bitmap(link, body))
+
+
+def decode_bitmap(bitmap):
+    """`decode` for what formats.parse_bitmap returns."""
     dds = bitmap["data"]
     width, height = bitmap["width"], bitmap["height"]
     if bitmap["format"] == FORMAT_A8L8 and dds[:4] != DDS_MAGIC:

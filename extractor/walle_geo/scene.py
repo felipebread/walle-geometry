@@ -157,6 +157,8 @@ class LevelBuilder:
                     entry["bitmap"] = hex8(parsed["bitmaps"][0]) if parsed["bitmaps"][0] else None
                     entry["flags"] = parsed["render_flags"]
                     texture = self.bitmap(parsed["bitmaps"][0]) if parsed["bitmaps"][0] else None
+                    if self.game.is_hidden(parsed["render_flags"]):
+                        texture = self.clear_texture()
                     if texture is not None:
                         entry["texture"] = texture
                     if tuple(parsed["uv_transform"]) != IDENTITY_UV:
@@ -184,6 +186,14 @@ class LevelBuilder:
                     index = len(self.bitmaps) - 1
             self.bitmap_index[name_hash] = index
         return self.bitmap_index[name_hash]
+
+    def clear_texture(self):
+        """Index of a transparent pixel in self.bitmaps, for materials the game does not draw."""
+        if None not in self.bitmap_index:
+            self.bitmaps.append({"id": hex8(0), "width": 1, "height": 1, "format": "rgba8", "transparency": "cutout",
+                                 "levels": [[1, 1, 0, 4]], "data": levelfile.packed_array("u8", bytes(4))})
+            self.bitmap_index[None] = len(self.bitmaps) - 1
+        return self.bitmap_index[None]
 
     def collision_mask(self, name_hash):
         """The collision mask of a material (u32 at body 0x84), or None when the pack does not hold it."""
@@ -418,7 +428,8 @@ class LevelBuilder:
             masks = [None if name is None else self.collision_mask(name) for name in names]
             keys = [(-1 if mask is None else mask, -1 if name is None else self.material(name))
                     for mask, name in zip(masks, names)]
-            chunks, skipped = surfaces.tessellate_grouped(parsed, keys, counts=self.texture_counts)
+            chunks, skipped = surfaces.tessellate_grouped(parsed, keys, counts=self.texture_counts,
+                                                         tolerance=self.game.surface_tolerance)
         except OBJECT_ERRORS:
             self.problems["surface_errors"] += 1
         else:
@@ -520,7 +531,7 @@ class LevelBuilder:
                 else:
                     self.problems["unresolved_parents"] += 1
             # The object a node places is name slot 4; the same name leads the node's link list.
-            if (links[0] if links else 0) != parsed["object"]:
+            if self.game.links_name_object and (links[0] if links else 0) != parsed["object"]:
                 self.problems["link_slot_mismatches"] += 1
             drawn = False
             label = NO_OBJECT
@@ -640,13 +651,18 @@ class LevelBuilder:
             kind = triggers.kind(key)
             # Rtc.tsc knows cutscenes only; a movie's skip flag is not in the scripts.
             noskip = self.story.noskip.get(scene.rstrip("_")) if (self.story and kind == "cutscene") else None
+            if self.game.always_skippable:
+                noskip = False
             scene_list.append({"key": key, "scene": scene, "kind": kind, "when": triggers.WHEN[key],
                                "noskip": noskip,
                                "avoid": triggers.avoidability(key, scene, properties, mission, required)})
+        title = self.game.mission_title(self.name, mission)
         trigger = {"node": index, "id": entry["id"], "category": group,
-                   "label": triggers.label(scene_list, mission, group),
+                   "label": triggers.label(scene_list, "%s: %s" % (mission, title) if title else mission, group),
                    "mission": mission,
                    "required": required, "scenes": scene_list, "properties": properties}
+        if title:
+            trigger["mission_title"] = title
         effects = self.story.effects_of(self.name, mission) if (self.story and mission) else []
         if effects:
             trigger["effects"] = effects

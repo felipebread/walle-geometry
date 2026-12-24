@@ -6,6 +6,7 @@ class WallE(Game):
     name = "WALL-E"
     suffix = ".WALLE"
     versions = {"pc": "v1.291.03.06" + VERSION_TAIL, "psp": "v1.291.03.01" + VERSION_TAIL}
+    links_name_object = True
 
     # The titles of the loading screens, with line breaks (~) as spaces. Some packs hold several levels. Order: the
     # chapters (Chapters.tsc), each pack at its first one, then the other packs as in Levels.tsc.

@@ -3,8 +3,8 @@
 The viewer's first-run screen asks for the WORLD folder of a PC game and, optionally,
 of a PSP game. For the PC the game folder is accepted too; for the PSP its data folder (`PSP_GAME/USRDIR` of the
 disc, which holds WORLD and GameTsc) and the disc's root folder. Only WORLD/*.DPC (PC) or WORLD/*.DPP (PSP) are
-needed, and, for mission and cutscene names, the story scripts in GameTsc/Story next to WORLD.
-No executable is needed: the pack header's version says which build the data is, and
+needed, and, for mission and cutscene names, the story scripts in GameTsc/Story next to WORLD (Ratatouille: Levels.tsc
+and Events.tsc next to WORLD). No executable is needed: the pack header's version says which build the data is, and
 every pack is checked for it before anything is extracted.
 
 `inspect(path, platform)` returns a dict that the command line prints as JSON for the viewer:
@@ -32,7 +32,7 @@ BUILDS = {
 OTHER = {"pc": "psp", "psp": "pc"}
 
 
-# What this extractor can read, for the messages: "WALL-E (PC, PSP), ...".
+# What this extractor can read, for the messages: "Ratatouille (PC), WALL-E (PC, PSP), ...".
 READS = "Supported: %s." % ", ".join(
     "%s (%s)" % (game.name, ", ".join(BUILDS[platform]["name"] for platform in game.versions)) for game in games.GAMES)
 

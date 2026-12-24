@@ -1,5 +1,5 @@
 /** The words shown in the panel about a level. Kept apart from the page so they can be tested. */
-import { FIRST_GAME, type Coverage, type Level, type LevelTrigger } from "./levelFormat.ts";
+import { ALWAYS_SKIPPABLE, FIRST_GAME, type Coverage, type Level, type LevelTrigger } from "./levelFormat.ts";
 import type { SceneStats } from "./levelScene.ts";
 
 function count(value: number): string {
@@ -64,6 +64,7 @@ export function describeTrigger(trigger: LevelTrigger, shape: { centre: number[]
   platform: "pc" | "psp" = "pc", game: string = FIRST_GAME): DetailRow[] {
   const known = game === FIRST_GAME; // whether the rules for skipping were tried in the game
   const rows: DetailRow[] = [{ term: "Kind", value: trigger.category }];
+  if (trigger.mission_title) rows.push({ term: "Title", value: trigger.mission_title });
   if (trigger.mission) {
     const role = trigger.required === true ? "required (story chain or level unlock)"
       : trigger.required === false ? "optional in the unlock graph (it may still be needed physically)" : "role unknown";
@@ -73,7 +74,7 @@ export function describeTrigger(trigger: LevelTrigger, shape: { centre: number[]
   for (const scene of trigger.scenes) {
     const movie = scene.kind === "movie";
     // A movie's skip flag is not in the scripts; on PC a movie cannot be skipped the first time it plays.
-    const skip = movie && !known ? "Skip rule unknown" : movie ? (platform === "psp" ? "Movie: the first-play lock was checked on PC, not on PSP"
+    const skip = ALWAYS_SKIPPABLE.includes(game) ? "Always skippable" : movie && !known ? "Skip rule unknown" : movie ? (platform === "psp" ? "Movie: the first-play lock was checked on PC, not on PSP"
         : "Movie: locked on a first play (PC)")
       : scene.noskip === true ? "NOSKIP: cannot be skipped"
       : scene.noskip === false ? (platform === "psp" || !known ? "not marked NOSKIP" : "skippable after a first viewing")

@@ -110,7 +110,7 @@ export interface TriggerScene {
   scene: string;          // cutscene or movie name, e.g. CO_P_01
   kind: "cutscene" | "movie";
   when: string;           // the key in words
-  noskip: boolean | null; // null: not registered in Rtc.tsc, or registered both ways
+  noskip: boolean | null; // null: not registered in Rtc.tsc, or registered both ways; false in a game of ALWAYS_SKIPPABLE
   avoid: string;          // how a route relates to it, in words
 }
 
@@ -120,6 +120,7 @@ export interface LevelTrigger {
   category: string;       // legend group
   label: string;          // legend entry: first cutscene, else mission, else the category
   mission: string | null;
+  mission_title?: string; // the mission's title in the game, where it has one
   required: boolean | null; // in the unlock graph; null: unknown or no mission
   scenes: TriggerScene[];
   effects?: string[];     // what completing the mission causes (an ability, the end of a chapter or of the story)
@@ -150,6 +151,9 @@ export interface Coverage {
 /** The game of a level file that names none, and the one the viewer was made for: its notes on
  *  skipping cutscenes and on collision describe it, and the other games are marked experimental. */
 export const FIRST_GAME = "WALL-E";
+
+/** The games in which every cutscene and movie can always be skipped. */
+export const ALWAYS_SKIPPABLE: readonly string[] = ["Ratatouille"];
 
 export interface Level {
   walle_geo_level: number;
@@ -266,6 +270,7 @@ function checkTrigger(trigger: LevelTrigger, index: number, nodeCount: number): 
   const ok = typeof trigger === "object" && trigger !== null && Number.isInteger(trigger.node) && trigger.node >= 0 &&
     trigger.node < nodeCount && typeof trigger.id === "string" && typeof trigger.category === "string" &&
     typeof trigger.label === "string" && (trigger.mission === null || typeof trigger.mission === "string") &&
+    (trigger.mission_title === undefined || typeof trigger.mission_title === "string") &&
     Array.isArray(trigger.properties) && trigger.properties.every((line) => typeof line === "string") &&
     Array.isArray(trigger.scenes) && trigger.scenes.every((scene) => typeof scene?.scene === "string" &&
       typeof scene.key === "string" && typeof scene.when === "string" && typeof scene.avoid === "string" &&

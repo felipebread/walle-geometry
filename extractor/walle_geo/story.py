@@ -15,6 +15,8 @@ mission outside it may still be needed physically, for example to open a door. T
 and game-state lines do not make a mission required; they are kept as `effects` and shown next to
 it, because whether an ability is needed on a route is not in the scripts. Lines that name no mission
 (`... ALWAYS`) are ignored.
+
+Ratatouille has only Levels.tsc and Events.tsc, in the game folder itself.
 """
 import os
 import re

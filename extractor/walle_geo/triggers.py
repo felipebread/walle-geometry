@@ -13,9 +13,23 @@ MAP_KEYS = ("RTCSTART", "RTCPRESTART", "RTCRESTART", "RTCBEFOREMENUWIN", "RTCBEF
 # as the matching RTC keys.
 ZONE_KEY = "RTC"
 MOVIE_KEYS = ("MPEGPRESTART", "MPEGBEFOREMENUWIN", "MPEGLAST")
-SCENE_KEYS = MAP_KEYS + (ZONE_KEY,) + MOVIE_KEYS
-FAIL_KEYS = ("RTCBEFOREMENULOSE", "RTCLOSE", "RTCRESTART")
-START_KEYS = ("RTCSTART", "RTCPRESTART", "MPEGPRESTART")
+# Keys of the other games. When they play is inferred from their names.
+OTHER_KEYS = {
+    # Ratatouille
+    "RTCBEFORECLOSE": "before the mission closes",
+    "RTCAFTERCLOSE": "after the mission closes",
+    "RTCWIN": "when the mission is won",
+    "RTCFAIL": "on failure",
+    "RTCDREAMWIN": "when the dream world is won",
+    "RTCDREAMLOSE": "when the dream world is lost",
+    "MPEGSTART": "when the mission starts",
+    "MPEGAFTERCLOSE": "after the mission closes",
+    "MPEGAFTERRTCAFTERCLOSE": "after the cutscene that follows the mission",
+    "MPEGBETWEENLEVELS": "between two levels",
+}
+SCENE_KEYS = MAP_KEYS + (ZONE_KEY,) + MOVIE_KEYS + tuple(OTHER_KEYS)
+FAIL_KEYS = ("RTCBEFOREMENULOSE", "RTCLOSE", "RTCRESTART", "RTCFAIL", "RTCDREAMLOSE")
+START_KEYS = ("RTCSTART", "RTCPRESTART", "MPEGPRESTART", "MPEGSTART")
 WHEN = {
     "RTCSTART": "when the mission starts",
     "RTCPRESTART": "before the mission starts",
@@ -30,6 +44,7 @@ WHEN = {
     "MPEGPRESTART": "before the mission starts",
     "MPEGBEFOREMENUWIN": "when the mission is won",
     "MPEGLAST": "at the end of the mission",
+    **{key: when + " (inferred)" for key, when in OTHER_KEYS.items()},
 }
 
 # Legend groups, in display order.
@@ -48,7 +63,7 @@ def keys(properties):
 
 def kind(key):
     """`movie` for the MPEG keys, `cutscene` for the others."""
-    return "movie" if key in MOVIE_KEYS else "cutscene"
+    return "movie" if key.startswith("MPEG") else "cutscene"
 
 
 def label(scene_list, mission, group):
