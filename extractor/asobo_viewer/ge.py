@@ -7,7 +7,7 @@ out in the group header (formats.parse_mesh_psp).
 
 Vertex type (the GE's VERTEXTYPE word), the bits used here:
     bits 0-1    texture coordinates: 0 none, 1 u8 x 2, 2 u16 x 2, 3 f32 x 2
-    bits 2-4    colour: 0 none, 4 565, 5 5551, 6 4444, 7 8888
+    bits 2-4    colour: 0 none, 4 565, 5 5551, 6 4444, 7 8888 (only Toy Story 3 has them, as 4444)
     bits 5-6    normal: 0 none, 1 s8 x 3, 2 s16 x 3, 3 f32 x 3
     bits 7-8    position: 1 s8 x 3, 2 s16 x 3, 3 f32 x 3
     bits 9-10   bone weights: 0 none, 1 u8, 2 u16, 3 f32
@@ -27,6 +27,7 @@ NORMAL_UNIT = 63.0           # a stored s8 normal component of 63 is 1.0
 UV_SCALE = 1.0 / 2048.0      # texture u16: (value + 1) / 2048 - 8 (the game's texture matrix undoes the GE's /32768)
 UV_BIAS = 8.0
 
+COLOUR_4444 = 6              # vertex type bits 2-4
 PRIM_TRIANGLES = 3
 PRIM_TRIANGLE_STRIP = 4
 
@@ -40,10 +41,10 @@ class GeError(ValueError):
 
 def vertex_layout(vtype):
     """(stride, fields) for a vertex type. `fields` maps a name to (offset, struct letter, count).
-    Raises GeError for a type the game's data never uses (colour, indices, morphing, through mode)."""
+    Raises GeError for a type the games' data never uses (indices, morphing, through mode)."""
     texture, colour, normal, position, weights = vtype & 3, (vtype >> 2) & 7, (vtype >> 5) & 3, (vtype >> 7) & 3, (vtype >> 9) & 3
-    if colour or (vtype >> 11) & 3 or (vtype >> 18) & 7 or vtype & (1 << 23):
-        raise GeError("vertex type %#x uses colours, indices, morphing or through mode" % vtype)
+    if 0 < colour < 4 or (vtype >> 11) & 3 or (vtype >> 18) & 7 or vtype & (1 << 23):
+        raise GeError("vertex type %#x uses unknown colours, indices, morphing or through mode" % vtype)
     if position == 0:
         raise GeError("vertex type %#x has no position" % vtype)
     fields, offset, widest = {}, 0, 1
@@ -59,6 +60,8 @@ def vertex_layout(vtype):
         place("weights", _SIZES[weights], ((vtype >> 14) & 7) + 1, "BHf"[weights - 1])
     if texture:
         place("texture", _SIZES[texture], 2, "BHf"[texture - 1])
+    if colour:
+        place("colour", 4 if colour == 7 else 2, 1, "I" if colour == 7 else "H")
     if normal:
         place("normal", _SIZES[normal], 3, _CODES[normal])
     place("position", _SIZES[position], 3, _CODES[position])
@@ -116,6 +119,13 @@ def decode_vertex(data, base, fields, matrix):
         length = (nx * nx + ny * ny + nz * nz) ** 0.5
         normal = (nx / length, ny / length, nz / length) if length else (0.0, 0.0, 0.0)
     return point, uv, normal
+
+
+def vertex_colour(data, base, fields):
+    """The colour of a vertex whose type has COLOUR_4444, as 3 bytes R, G, B (red is in the low bits). Its alpha is
+    full in all of the games' data."""
+    value = struct.unpack_from("<H", data, base + fields["colour"][0])[0]
+    return bytes(17 * (value >> shift & 15) for shift in (0, 4, 8))
 
 
 def triangles(prim, first, count):

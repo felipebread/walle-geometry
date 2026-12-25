@@ -1,7 +1,7 @@
 /** The page: fills the panel, loads levels and passes the panel's settings on to the 3D view. */
 import { COLLISION_KINDS, CollisionScene, type CollisionKind, type CollisionPart } from "./collisionScene.ts";
 import { ExtrasScene } from "./extrasScene.ts";
-import { entryText, localLevels, serverLevels, sortEntries, type LevelEntry } from "./dataSource.ts";
+import { entryText, findEntry, groupEntries, localLevels, serverLevels, sortEntries, type LevelEntry } from "./dataSource.ts";
 import { Legend } from "./legend.ts";
 import { LevelFormatError, parseLevel, type Level } from "./levelFormat.ts";
 import { LevelScene, type ColourMode } from "./levelScene.ts";
@@ -160,7 +160,7 @@ const info = element<HTMLDivElement>("info");
 const infoBody = element<HTMLDivElement>("infoBody");
 
 // Remembered between visits. Storage can be unavailable (private windows), so every access is guarded.
-const SETTINGS_KEY = "walle-level-viewer";
+const SETTINGS_KEY = "asobo-viewer";
 interface Settings {
   level?: string; opacity?: string; colour?: string; collision?: boolean; collisionOpacity?: string; sky?: boolean;
   flyKey?: string; hideKey?: string; // KeyboardEvent.code values
@@ -191,8 +191,8 @@ function saveSettings(): void {
 
 const viewer = new Viewer(element<HTMLCanvasElement>("view"));
 // Development only (not in the built viewer): lets the console place the camera, e.g.
-// walleViewer.lookFrom([0, 10, 0], [0, 0, -50]).
-if (import.meta.env.DEV) (window as unknown as { walleViewer: Viewer }).walleViewer = viewer;
+// levelViewer.lookFrom([0, 10, 0], [0, 0, -50]).
+if (import.meta.env.DEV) (window as unknown as { levelViewer: Viewer }).levelViewer = viewer;
 let entries: LevelEntry[] = [];
 let current: LevelScene | null = null;
 let currentTriggers: TriggerScene | null = null;
@@ -216,7 +216,8 @@ function selectTrigger(index: number | null): void {
   const title = document.createElement("h2");
   title.textContent = trigger.label;
   const list = document.createElement("dl");
-  for (const row of describeTrigger(trigger, describeShape(trigger), currentLevel?.platform ?? "pc")) {
+  for (const row of describeTrigger(trigger, describeShape(trigger), currentLevel?.platform ?? "pc",
+    currentLevel?.game)) {
     const term = document.createElement("dt");
     term.textContent = row.term;
     const value = document.createElement(row.term === "Properties" ? "pre" : "dd");
@@ -330,10 +331,17 @@ async function loadSelected(): Promise<void> {
 function offer(found: LevelEntry[], preferred?: string): void {
   found = sortEntries(found);
   entries = found;
-  levelSelect.replaceChildren(...found.map((entry) => new Option(entryText(entry), entry.name)));
+  levelSelect.replaceChildren(...groupEntries(found).flatMap(({ game, entries: levels }): Node[] => {
+    const options = levels.map((entry) => new Option(entryText(entry), entry.name));
+    if (game === null) return options;
+    const group = document.createElement("optgroup");
+    group.label = game;
+    group.append(...options);
+    return [group];
+  }));
   levelSelect.disabled = found.length === 0;
   if (found.length === 0) return;
-  levelSelect.value = found.some((entry) => entry.name === preferred) ? preferred! : found[0].name;
+  levelSelect.value = (findEntry(found, preferred) ?? found[0]).name;
   void loadSelected();
 }
 
@@ -926,7 +934,7 @@ async function levelsExtracted(closeScreen: boolean): Promise<void> {
   if (levels.length === 0) return;
   if (closeScreen) closeSetup();
   local.open = false;
-  offer(levels, settings.level ?? (levels.some((entry) => entry.name === "CO_PLANT") ? "CO_PLANT" : undefined));
+  offer(levels, settings.level ?? "CO_PLANT");
 }
 
 element<HTMLButtonElement>("setupPickGame").addEventListener("click", async () => {
@@ -979,7 +987,7 @@ element<HTMLButtonElement>("openSetup").hidden = !setupAvailable;
 const found = await serverLevels();
 if (found.length > 0) {
   const wantedLevel = requested("level");
-  if (wantedLevel !== undefined && !found.some((entry) => entry.name === wantedLevel)) {
+  if (wantedLevel !== undefined && !findEntry(found, wantedLevel)) {
     startNotes.push(`Level ${wantedLevel} was not found among the extracted levels.`);
   }
   offer(found, wantedLevel ?? settings.level);

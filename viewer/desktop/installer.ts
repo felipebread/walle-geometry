@@ -7,7 +7,7 @@
  *  3. Runs NSIS's makensis on installer/installer.nsi. NSIS 3 must be installed: makensis on the PATH, in
  *     "Program Files (x86)\NSIS" or "Program Files\NSIS", or named by the MAKENSIS environment variable.
  *
- *  The result is out/WALL-E Level Viewer <version> Setup.exe. */
+ *  The result is out/Asobo Pixar Level Viewer <version> Setup.exe. */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";

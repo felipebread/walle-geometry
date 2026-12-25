@@ -1,17 +1,19 @@
 """Local settings: where the game is installed and where extracted data goes.
 
 Settings come from `local.config.json` in the repository root, when there is one (git-ignored). The environment
-variable WALLE_GAME_DIR overrides `game_dir`. Relative paths are resolved against the repository root. The GUI reads
+variable ASOBO_VIEWER_GAME_DIR overrides `game_dir`. Relative paths are resolved against the repository root. The GUI reads
 and writes the same file. The command line's --game, --psp and --out replace the file.
 
-The PSP build is optional: `psp_dir` (or WALLE_PSP_DIR) is the folder that holds its WORLD and GameTsc
-folders (PSP_GAME/USRDIR of the disc). When set, its levels are extracted as well, as NAME.PSP.
+The PSP build is optional: `psp_dir` (or ASOBO_VIEWER_PSP_DIR) is the folder that holds its WORLD and GameTsc
+folders (PSP_GAME/USRDIR of the disc). When set, its levels are extracted as well; their names end in .PSP.
 
 In the installed viewer this extractor is `resources/extractor`, beside the program's `app.asar`. There the level
 files go by default to `levelData` beside the program, the folder the viewer reads (and the uninstaller asks about).
 """
 import json
 import os
+
+from . import bigfile, games
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CONFIG_NAME = "local.config.json"
@@ -22,6 +24,7 @@ IGNORED_OUTPUT_ROOTS = ("levelData", "local", "level_data")  # level_data: the f
 LEVEL_FOLDER = "WORLD"
 LEVEL_EXTENSION = ".dpc"      # PC build
 PSP_LEVEL_EXTENSION = ".dpp"  # PSP build
+PSP_OTHER_EXTENSION = ".dps"  # PSP packs of Up; the PS2 builds use it too, and are not supported
 
 
 class ConfigError(Exception):
@@ -43,7 +46,7 @@ def settings_file_hint(root=REPO_ROOT):
     source checkout); empty in the installed viewer, which has none."""
     if not os.path.isfile(os.path.join(root, EXAMPLE_NAME)):
         return ""
-    return (" It can also come from %s (a copy of %s with \"game_dir\" set) or from WALLE_GAME_DIR."
+    return (" It can also come from %s (a copy of %s with \"game_dir\" set) or from ASOBO_VIEWER_GAME_DIR."
             % (CONFIG_NAME, EXAMPLE_NAME))
 
 
@@ -120,18 +123,18 @@ def read_file(root=REPO_ROOT):
 
 def stored(root=REPO_ROOT, environ=None):
     """The settings as written, before any checking: (game_dir, output_dir, source of game_dir).
-    Both front ends start from this, so WALLE_GAME_DIR overrides the file for both."""
+    Both front ends start from this, so ASOBO_VIEWER_GAME_DIR overrides the file for both."""
     environ = os.environ if environ is None else environ
     data = read_file(root)
-    if environ.get("WALLE_GAME_DIR"):
-        return environ["WALLE_GAME_DIR"], data.get("output_dir"), "WALLE_GAME_DIR"
+    if environ.get("ASOBO_VIEWER_GAME_DIR"):
+        return environ["ASOBO_VIEWER_GAME_DIR"], data.get("output_dir"), "ASOBO_VIEWER_GAME_DIR"
     return data.get("game_dir"), data.get("output_dir"), CONFIG_NAME
 
 
 def stored_psp(root=REPO_ROOT, environ=None):
-    """The PSP data folder as written (WALLE_PSP_DIR overrides the file), or None."""
+    """The PSP data folder as written (ASOBO_VIEWER_PSP_DIR overrides the file), or None."""
     environ = os.environ if environ is None else environ
-    value = environ.get("WALLE_PSP_DIR") or read_file(root).get("psp_dir")
+    value = environ.get("ASOBO_VIEWER_PSP_DIR") or read_file(root).get("psp_dir")
     return value if isinstance(value, str) and value.strip() else None
 
 
@@ -159,11 +162,23 @@ def save(game_dir, output_dir, root=REPO_ROOT, psp_dir=None):
         handle.write("\n")
 
 
+def pack_names(world, extension):
+    """Sorted names of the packs of one build in a WORLD folder, by the build's extension."""
+    names = [name for name in os.listdir(world) if name.lower().endswith(extension)]
+    if extension == PSP_LEVEL_EXTENSION:
+        for name in os.listdir(world):
+            if name.lower().endswith(PSP_OTHER_EXTENSION):
+                game = games.of_version(bigfile.read_version(os.path.join(world, name)))
+                if game is not None and game.platform == "psp":
+                    names.append(name)
+    return sorted(names)
+
+
 def _packs(folder, extension):
     folder = os.path.join(folder, LEVEL_FOLDER)
     if not os.path.isdir(folder):
         return []
-    return sorted(os.path.join(folder, name) for name in os.listdir(folder) if name.lower().endswith(extension))
+    return [os.path.join(folder, name) for name in pack_names(folder, extension)]
 
 
 def level_packs(config):
@@ -172,5 +187,5 @@ def level_packs(config):
 
 
 def psp_level_packs(config):
-    """Sorted full paths of the PSP level packs (WORLD/*.DPP), or [] when no PSP folder is set."""
+    """Sorted full paths of the PSP level packs (WORLD/*.DPP and *.DPS), or [] when no PSP folder is set."""
     return _packs(config.psp_dir, PSP_LEVEL_EXTENSION) if config.psp_dir else []

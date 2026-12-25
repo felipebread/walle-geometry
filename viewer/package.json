@@ -1,9 +1,9 @@
 {
-  "name": "walle-level-viewer",
+  "name": "asobo-viewer",
   "version": "1.2.0",
   "private": true,
   "type": "module",
-  "description": "Desktop viewer for WALL-E (2008, PC) level files written by the extractor.",
+  "description": "Desktop viewer for the level files of Ratatouille, WALL-E, Up and Toy Story 3 written by the extractor.",
   "main": "desktop-dist/main.js",
   "scripts": {
     "dev": "vite",

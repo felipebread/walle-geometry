@@ -1,5 +1,5 @@
 /** The words shown in the panel about a level. Kept apart from the page so they can be tested. */
-import type { Coverage, Level, LevelTrigger } from "./levelFormat.ts";
+import { ALWAYS_SKIPPABLE, FIRST_GAME, type Coverage, type Level, type LevelTrigger } from "./levelFormat.ts";
 import type { SceneStats } from "./levelScene.ts";
 
 function count(value: number): string {
@@ -9,10 +9,10 @@ function count(value: number): string {
 /** The status lines under the level list. */
 export function describeLevel(level: Level, stats: SceneStats): string {
   const coverage = level.coverage;
+  const game = level.game ?? FIRST_GAME;
   const lines = [
     level.titles?.length ? `Level: ${level.titles.join(" / ")} (${level.level})` : `Level: ${level.level}`,
-    ...(level.platform === "psp" ? ["Build: PSP. The mission, cutscene and skip notes come from the PSP's own scripts; " +
-      "the skip rules were researched on PC and PS2 only."] : []),
+    `Game: ${game} (${level.platform === "psp" ? "PSP" : "PC"})` + (game === FIRST_GAME ? "" : " (Experimental)"),
     `Geometry: ${count(stats.meshes)} meshes placed ${count(stats.placements)} times ` +
       `(${count(stats.vertices)} verts / ${count(stats.triangles)} triangles` +
       (stats.surfaceTriangles ? `, of these ${count(stats.surfaceTriangles)} in surfaces)` : ")"),
@@ -61,8 +61,10 @@ function round(values: number[]): string {
 
 /** The details panel for one trigger: what it is, what it plays, and where it is. */
 export function describeTrigger(trigger: LevelTrigger, shape: { centre: number[]; size: number[] },
-  platform: "pc" | "psp" = "pc"): DetailRow[] {
+  platform: "pc" | "psp" = "pc", game: string = FIRST_GAME): DetailRow[] {
+  const known = game === FIRST_GAME; // whether the rules for skipping were tried in the game
   const rows: DetailRow[] = [{ term: "Kind", value: trigger.category }];
+  if (trigger.mission_title) rows.push({ term: "Title", value: trigger.mission_title });
   if (trigger.mission) {
     const role = trigger.required === true ? "required (story chain or level unlock)"
       : trigger.required === false ? "optional in the unlock graph (it may still be needed physically)" : "role unknown";
@@ -72,10 +74,10 @@ export function describeTrigger(trigger: LevelTrigger, shape: { centre: number[]
   for (const scene of trigger.scenes) {
     const movie = scene.kind === "movie";
     // A movie's skip flag is not in the scripts; on PC a movie cannot be skipped the first time it plays.
-    const skip = movie ? (platform === "psp" ? "Movie: the first-play lock was checked on PC, not on PSP"
+    const skip = ALWAYS_SKIPPABLE.includes(game) ? "Always skippable" : movie && !known ? "Skip rule unknown" : movie ? (platform === "psp" ? "Movie: the first-play lock was checked on PC, not on PSP"
         : "Movie: locked on a first play (PC)")
       : scene.noskip === true ? "NOSKIP: cannot be skipped"
-      : scene.noskip === false ? (platform === "psp" ? "not marked NOSKIP" : "skippable after a first viewing")
+      : scene.noskip === false ? (platform === "psp" || !known ? "not marked NOSKIP" : "skippable after a first viewing")
       : "skip flag unknown";
     const advice = scene.avoid ? ` ${scene.avoid[0].toUpperCase()}${scene.avoid.slice(1)}.` : "";
     rows.push({ term: `${movie ? "Movie" : "Cutscene"} ${scene.scene}`, value: `Plays ${scene.when}. ${skip}.${advice}`,
@@ -85,7 +87,7 @@ export function describeTrigger(trigger: LevelTrigger, shape: { centre: number[]
   const point = !boxes && (trigger.sphere?.[3] ?? 0) <= 0;
   rows.push({ term: boxes ? (boxes > 1 ? `Box 1 of ${boxes}` : "Box") : point ? "Marker (the node's position)" : "Marker (bounding sphere)",
     value: point ? `centre ${round(shape.centre)}` : `centre ${round(shape.centre)}; size ${round(shape.size)}` });
-  if (boxes === 1 && shape.size.every((side) => Math.abs(side - 1) < 0.01)) {
+  if (known && boxes === 1 && shape.size.every((side) => Math.abs(side - 1) < 0.01)) {
     rows.push({ term: "Note", value: "A unit-size box (1 x 1 x 1). Many mission zones are this size, smaller than " +
       "WALL-E himself. The game tests a sphere against a volume's box, so a zone reaches the box plus that sphere's " +
       "radius; the radius used for mission zones is not known." });

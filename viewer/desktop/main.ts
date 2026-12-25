@@ -7,7 +7,7 @@
  *  The menu bar (desktop/menu.ts) is hidden until Alt or F10: Help opens the page's Help panel, About a message box.
  *
  *  The page gets no Node access, runs sandboxed, and can load only what desktop/files.ts allows. The first-run
- *  flow (desktop/setup.ts) answers its `walle://app/setup/...` requests here: the main process shows the folder
+ *  flow (desktop/setup.ts) answers its `asobo-viewer://app/setup/...` requests here: the main process shows the folder
  *  dialogs and runs the Python extractor; the page only asks and shows the progress. */
 import { app, BrowserWindow, dialog, Menu, protocol, session } from "electron";
 import fs from "node:fs";

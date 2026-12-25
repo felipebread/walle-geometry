@@ -1,11 +1,11 @@
-; WALL-E Level Viewer: the Windows installer.
+; Asobo Pixar Level Viewer: the Windows installer.
 ;
 ; Built by `npm run installer` (desktop/installer.ts), never by hand: that step checks the packaged program against
 ; the release list first, writes the file lists this script includes, and passes these defines:
 ;   APP_NAME, VERSION, VERSION4 (four numbers), PROGRAM_DIR (the packaged program), PROGRAM_KB (its size),
 ;   LISTS_DIR (install-files.nsh, uninstall-files.nsh), OUT_FILE, ICON (release/icon.ico, the program's icon).
 ;
-; The install is per user, without administrator rights, into %LOCALAPPDATA%\Programs\WALL-E Level Viewer by
+; The install is per user, without administrator rights, into %LOCALAPPDATA%\Programs\Asobo Pixar Level Viewer by
 ; default: the packaged viewer writes the levels it extracts beside itself (levelData), so its folder must be
 ; writable. The uninstaller removes exactly the installed files and asks before deleting the extracted levels and
 ; the viewer's settings. Python is not installed here; the person installs it, and the installer only says so
@@ -25,7 +25,7 @@ SetCompressor /SOLID lzma
 !define UNINSTALL_EXE "Uninstall.exe"
 !define UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\${APP_NAME}"
 !define LEVEL_DIR "levelData"                         ; desktop/setup.ts LEVEL_FOLDER_NAME
-!define SETTINGS_DIR "$APPDATA\walle-level-viewer"   ; Electron's user data folder, named after package.json "name"
+!define SETTINGS_DIR "$APPDATA\asobo-viewer"   ; Electron's user data folder, named after package.json "name"
 
 Name "${APP_NAME} ${VERSION}"
 OutFile "${OUT_FILE}"
@@ -41,7 +41,7 @@ VIAddVersionKey "ProductName" "${APP_NAME}"
 VIAddVersionKey "ProductVersion" "${VERSION}"
 VIAddVersionKey "FileVersion" "${VERSION}"
 VIAddVersionKey "FileDescription" "${APP_NAME} ${VERSION} Setup"
-VIAddVersionKey "CompanyName" "walle-geometry"
+VIAddVersionKey "CompanyName" "felipebread"
 VIAddVersionKey "LegalCopyright" "Public domain (the Unlicense); contains no game data"
 
 Var DesktopShortcutBefore
@@ -50,7 +50,7 @@ Var DesktopShortcutBefore
 !define MUI_ABORTWARNING
 !define MUI_ICON "${ICON}"
 !define MUI_UNICON "${ICON}"
-!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account. It does not need administrator rights.$\r$\n$\r$\nThe viewer shows the levels of your own copy of WALL-E (PC, and the PSP version if you have it). It needs Python 3.8 or newer to extract them; install Python yourself from python.org.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This installs ${APP_NAME} ${VERSION} for your Windows account. It does not need administrator rights.$\r$\n$\r$\nIt needs your own copy of a supported game, and Python 3.8 or newer from python.org.$\r$\n$\r$\nUnofficial: not made by or affiliated with Asobo Studio, Disney or Pixar.$\r$\n$\r$\nClick Next to continue."
 !insertmacro MUI_PAGE_WELCOME
 
 !define MUI_LICENSEPAGE_TEXT_TOP "${APP_NAME} is in the public domain."
@@ -181,7 +181,7 @@ Section "Install"
 
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayName" "${APP_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayVersion" "${VERSION}"
-  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "walle-geometry"
+  WriteRegStr HKCU "${UNINSTALL_KEY}" "Publisher" "felipebread"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "DisplayIcon" "$INSTDIR\${EXE_NAME}"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "InstallLocation" "$INSTDIR"
   WriteRegStr HKCU "${UNINSTALL_KEY}" "UninstallString" '"$INSTDIR\${UNINSTALL_EXE}"'
@@ -200,7 +200,7 @@ Section "Uninstall"
 
   ; Python writes this folder when the extractor is run by hand (the viewer runs it without). It holds nothing but
   ; compiled copies of the extractor, and it would keep the folders above it from being removed.
-  RMDir /r "$INSTDIR\resources\extractor\walle_geo\__pycache__"
+  RMDir /r "$INSTDIR\resources\extractor\asobo_viewer\__pycache__"
   Delete "$INSTDIR\licenses\NSIS-COPYING.txt" ; before the list, which then removes the empty licenses folder
   !include "${LISTS_DIR}\uninstall-files.nsh"
   Delete "$INSTDIR\${UNINSTALL_EXE}"

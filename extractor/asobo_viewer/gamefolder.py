@@ -1,11 +1,11 @@
 """What a folder the user picked holds: a game build's WORLD folder, or the folder around it.
 
-The viewer's first-run screen asks for the PC game's WORLD folder and, optionally,
-the PSP build's. For the PC the game folder is accepted too; for the PSP its data folder (`PSP_GAME/USRDIR` of the
-disc, which holds WORLD and GameTsc) and the disc's root folder. Only WORLD/*.DPC (PC) or WORLD/*.DPP (PSP) are
-needed, and, for mission and cutscene names, the story scripts in GameTsc/Story next to WORLD. No executable is
-needed: the pack header's version says which build the data is, and every pack is checked for it before anything is
-extracted.
+The viewer's first-run screen asks for the WORLD folder of a PC game and, optionally,
+of a PSP game. For the PC the game folder is accepted too; for the PSP its data folder (`PSP_GAME/USRDIR` of the
+disc, which holds WORLD and GameTsc) and the disc's root folder. Only WORLD/*.DPC (PC) or WORLD/*.DPP or *.DPS (PSP) are
+needed, and, for mission and cutscene names, the story scripts in GameTsc/Story next to WORLD (Ratatouille: Levels.tsc
+and Events.tsc next to WORLD). No executable is needed: the pack header's version says which build the data is, and
+every pack is checked for it before anything is extracted.
 
 `inspect(path, platform)` returns a dict that the command line prints as JSON for the viewer:
     ok          True when extraction can start
@@ -15,25 +15,26 @@ extracted.
     message     the reason in words, for the user (None when ok)
     game_dir    the folder that holds WORLD (and GameTsc), or None
     packs       number of level packs found
+    games       names of the games they belong to (one, unless packs were mixed by hand)
     story       True when the story scripts are there (mission and cutscene names)
-    other_version  names of packs whose version is not the one the decoders know for that build
+    other_version  names of packs whose version no game in `games` has for that build
 """
 import os
 
-from . import bigfile, config, story
+from . import bigfile, config, games, story
 
-HEADER_TEXT = 0x100  # the version text at the start of every pack
 BUILDS = {
-    "pc": {"extension": config.LEVEL_EXTENSION, "version": bigfile.VERSION, "name": "PC",
+    "pc": {"extension": config.LEVEL_EXTENSION, "name": "PC",
            "example": "CO_PLANT.DPC"},
-    "psp": {"extension": config.PSP_LEVEL_EXTENSION, "version": bigfile.VERSION_PSP, "name": "PSP",
+    "psp": {"extension": config.PSP_LEVEL_EXTENSION, "name": "PSP",
             "example": "CO_PLANT.DPP"},
 }
 OTHER = {"pc": "psp", "psp": "pc"}
 
 
-def _packs_in(folder, extension):
-    return sorted(name for name in os.listdir(folder) if name.lower().endswith(extension))
+# What this extractor can read, for the messages: "Ratatouille (PC), WALL-E (PC, PSP), ...".
+READS = "Supported: %s." % ", ".join(
+    "%s (%s)" % (game.name, ", ".join(BUILDS[platform]["name"] for platform in game.versions)) for game in games.GAMES)
 
 
 def find_world(path):
@@ -59,16 +60,10 @@ def find_world(path):
     return None, None
 
 
-def pack_version(path):
-    with open(path, "rb") as handle:
-        head = handle.read(HEADER_TEXT)
-    return head.split(b"\0", 1)[0].decode("latin-1", "replace")
-
-
 def inspect(path, platform="pc"):
     build = BUILDS[platform]
     result = {"ok": False, "platform": platform, "problem": None, "message": None, "game_dir": None, "packs": 0,
-              "story": False, "other_version": []}
+              "story": False, "games": [], "other_version": []}
 
     def refuse(problem, message):
         result["problem"], result["message"] = problem, message
@@ -88,8 +83,8 @@ def inspect(path, platform="pc"):
         return refuse("no_world", "This is not a WORLD folder, and it holds no WORLD folder. Pick %s." % where)
     result["game_dir"] = game_dir
     try:
-        packs = _packs_in(world, build["extension"])
-        others = [] if packs else _packs_in(world, BUILDS[OTHER[platform]]["extension"])
+        packs = config.pack_names(world, build["extension"])
+        others = [] if packs else config.pack_names(world, BUILDS[OTHER[platform]]["extension"])
     except OSError as error:
         return refuse("unreadable", "The WORLD folder cannot be read: %s" % (error.strerror or error))
     result["packs"] = len(packs)
@@ -104,20 +99,18 @@ def inspect(path, platform="pc"):
         except OSError:
             foreign = []
         if foreign:
-            return refuse("wrong_version", "This WORLD folder holds the packs of another version of the game (.DPS, "
-                                           "for example %s). This viewer reads the PC and PSP versions." % foreign[0])
+            return refuse("wrong_version", "This version of the game is not supported (%s). %s" % (foreign[0], READS))
         return refuse("no_packs", "The WORLD folder holds no level packs (%s files)." % build["extension"].upper())
     try:
-        result["other_version"] = [name for name in packs
-                                   if pack_version(os.path.join(world, name)) != build["version"]]
+        found = {name: games.of_version(bigfile.read_version(os.path.join(world, name))) for name in packs}
     except OSError as error:
         return refuse("unreadable", "A level pack cannot be read: %s" % (error.strerror or error))
+    result["other_version"] = [name for name in packs if found[name] is None or found[name].platform != platform]
     if result["other_version"]:
-        return refuse("wrong_version",
-                      "%d of %d level packs are of another version than the %s game's (%s), for example %s. "
-                      "This viewer reads the PC and PSP versions of WALL-E (2008) only."
-                      % (len(result["other_version"]), len(packs), build["name"], build["version"].split(" ")[0],
-                         result["other_version"][0]))
-    result["story"] = os.path.isdir(os.path.join(game_dir, story.STORY_FOLDER))
+        return refuse("wrong_version", "This version of the game is not supported (%s). %s"
+                      % (result["other_version"][0], READS))
+    present = [game for game in dict.fromkeys(found.values())]
+    result["games"] = [game.name for game in present]
+    result["story"] = all(story.script_folder(game_dir, game) for game in present)
     result["ok"] = True
     return result

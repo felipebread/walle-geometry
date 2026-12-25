@@ -49,16 +49,16 @@ export function helpSections(keys: { fly: string; hide: string }): HelpSection[]
         { kind: "paragraph", text: "On first start, or later with **Level files…**, choose the game files you want to view:" },
         {
           kind: "list", items: [
-            "For PC levels, select **Choose the WORLD folder…** and pick the game's `WORLD` folder or the game folder " +
-              "containing it. On Steam, that is the inner `WALL E\\WALL-E` folder, not the outer `WALL E`.",
-            "For PSP levels, select **Add the PSP's folder…** and pick the disc root, `PSP_GAME/USRDIR`, or its `WORLD` folder.",
+            "PC: **Choose the WORLD folder…**, then the game's `WORLD` folder or the folder containing it (WALL-E on Steam: " +
+              "the inner `WALL E\\WALL-E`).",
+            "PSP: **Add the PSP's folder…**, then the disc root, `PSP_GAME/USRDIR` or `WORLD`.",
           ],
         },
         {
           kind: "paragraph",
-          text: "You can select either version or both. Click **Extract levels** and wait for extraction to finish. Choose a " +
-            "level from the **Level** list; PSP levels have a `.PSP` suffix. The extractor needs Python 3.8 or newer: if " +
-            "Python was not found, install it and restart the viewer.",
+          text: "Click **Extract levels** and wait for extraction to finish. Choose a level from the **Level** list; PSP levels " +
+            "have a `.PSP` suffix. The extractor needs Python 3.8 or newer: if Python was not found, install it and restart " +
+            "the viewer.",
         },
         {
           kind: "paragraph",
@@ -74,7 +74,7 @@ export function helpSections(keys: { fly: string; hide: string }): HelpSection[]
       blocks: [
         {
           kind: "list", items: [
-            "Extract PC `.DPC` and PSP `.DPP` levels into JSON files.",
+            "Extract the levels of WALL-E (PC, PSP) and, experimentally, Ratatouille (PC), Up (PC, PSP) and Toy Story 3 (PSP).",
             "Explore meshes, surfaces, textures, trigger boxes, collision, splines and markers for lights and effects. " +
               "Toggle layers and adjust their opacity.",
             "Filter triggers by names, missions, cutscenes and other properties; click a box for its details.",
@@ -120,10 +120,9 @@ export function helpSections(keys: { fly: string; hide: string }): HelpSection[]
       blocks: [
         {
           kind: "list", items: [
-            "If a folder is refused, check that it is from the PC or PSP version and contains the game's level packs. The " +
-              "setup screen reports what it found.",
-            "If mission or cutscene names are missing from PC levels, check that `GameTsc/Story` is present next to the " +
-              "`WORLD` folder, then extract again.",
+            "If a folder is refused, check that it contains the game's level packs. The setup screen reports what it found.",
+            "If mission or cutscene names are missing, check that `GameTsc/Story` (Ratatouille: `Levels.tsc`, `Events.tsc`) is " +
+              "next to the `WORLD` folder, then extract again.",
             "If the level folder is not writable, choose another folder in the extraction screen. If the viewer reports that " +
               "the level files were made by another version, extract them again.",
             "To uninstall, use Windows' installed apps list. The uninstaller asks whether to remove the default extracted " +

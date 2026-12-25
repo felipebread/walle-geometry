@@ -45,6 +45,10 @@ class Reader:
         count = self.u32()
         return list(struct.unpack("<%dI" % count, self.take(4 * count)))
 
+    def vectors(self):
+        """A `u32 count` + count Vec3f array."""
+        return list(struct.iter_unpack("<3f", self.take(12 * self.u32())))
+
 
 # --------------------------------------------------------------------------- link headers
 OBJECT_LINK_TAIL = 4 + 90
@@ -135,6 +139,7 @@ def parse_collision_volume(body):
 
 # --------------------------------------------------------------------------- Material_Z
 MATERIAL_PARAMS_SIZE = 0x91
+MATERIAL_EMISSION = 16  # f32 R, G, B after the diffuse colour (bff's name): light the material gives off itself
 
 
 MATERIAL_COLLISION_MASK = 0x84  # the mask the game's surface and mesh tests read
@@ -154,6 +159,7 @@ def parse_material(body):
         raise FormatError("material body is too short")
     return {
         "diffuse": struct.unpack_from("<4f", body, 0),
+        "emission": struct.unpack_from("<3f", body, MATERIAL_EMISSION),
         "collision_mask": U32.unpack_from(body, MATERIAL_COLLISION_MASK)[0],
         "render_flags": U32.unpack_from(body, MATERIAL_RENDER_FLAGS)[0],
         "uv_transform": (struct.unpack_from("<2f", body, MATERIAL_UV_ROWS[0])
@@ -232,6 +238,10 @@ def _mesh_prefix(reader, link):
     names and the collision arrays. Leaves the reader at the render data."""
     for size in (12, 16, 4, 8, 12):        # legacy point and strip data
         reader.skip_array(size)
+    return _mesh_materials_and_collision(reader, link)
+
+
+def _mesh_materials_and_collision(reader, link):
     strips = reader.u32()
     for _ in range(strips):
         reader.take(2 * reader.u32() + 8)
@@ -256,6 +266,19 @@ def _mesh_prefix(reader, link):
     return mesh
 
 
+def _mesh_vertex_and_index_buffers(reader, mesh):
+    mesh["vertex_buffers"] = []
+    for _ in range(reader.u32()):
+        count, stride, _flags = struct.unpack("<3I", reader.take(12))
+        if stride < 12:  # every layout starts with a 12-byte position
+            raise FormatError("vertex stride %d is too small to hold a position" % stride)
+        mesh["vertex_buffers"].append({"count": count, "stride": stride, "data": reader.take(count * stride)})
+    mesh["index_buffers"] = []
+    for _ in range(reader.u32()):
+        count, _flags = struct.unpack("<2I", reader.take(8))
+        mesh["index_buffers"].append({"count": count, "data": reader.take(count * 2)})
+
+
 def parse_mesh(link, body):
     """Render geometry of a Mesh_Z: material names, vertex buffers, index buffers and groups.
 
@@ -270,16 +293,7 @@ def parse_mesh(link, body):
     """
     reader = Reader(body)
     mesh = _mesh_prefix(reader, link)
-    mesh["vertex_buffers"] = []
-    for _ in range(reader.u32()):
-        count, stride, _flags = struct.unpack("<3I", reader.take(12))
-        if stride < 12:  # every layout starts with a 12-byte position
-            raise FormatError("vertex stride %d is too small to hold a position" % stride)
-        mesh["vertex_buffers"].append({"count": count, "stride": stride, "data": reader.take(count * stride)})
-    mesh["index_buffers"] = []
-    for _ in range(reader.u32()):
-        count, _flags = struct.unpack("<2I", reader.take(8))
-        mesh["index_buffers"].append({"count": count, "data": reader.take(count * 2)})
+    _mesh_vertex_and_index_buffers(reader, mesh)
     mesh["groups"] = []
     for _ in range(reader.u32()):
         (vb, ib, _quad, flags, _min_vertex, _vb_end, vertex_count, first_index, face_count, _zero, _base,
@@ -330,7 +344,7 @@ def _parse_mesh_psp(link, body):
     buffer counts are all 0. Then come DA<u16> and DA<u8>, which repeat the texture coordinates (1/1024)
     and normals the vertex streams carry (not needed), and DA of groups, one per draw. A group is 36
     header bytes, a 4 x 4 matrix, and `size` bytes of data. Last, DA<u32>: the material slot of each
-    group. A static group's header holds the vertex type and the vertex count, and its data is the
+    group or, in a skinned mesh, the link name of its material (`material_name`, see parse_skin). A static group's header holds the vertex type and the vertex count, and its data is the
     vertex stream, padded to 8 bytes; a skinned group (object flag 0x02) carries a display list around
     the stream instead (ge.py). Positions are s16: `s16 / 32766` scaled by the matrix diagonal and moved
     by its translation row, in the mesh's own space. Strips are cut into triangles, joining vertices
@@ -346,6 +360,12 @@ def _parse_mesh_psp(link, body):
         raise FormatError("a PSP mesh has PC-style vertex buffers")
     reader.take(2 * reader.u32())
     reader.take(reader.u32())
+    return _psp_groups(reader, link, mesh)
+
+
+def _psp_groups(reader, link, mesh):
+    """The end of a PSP Mesh_Z body: its groups and their material slots, added to `mesh`."""
+    body = reader.data
     skinned = bool(link.get("object_flags", 0) & FLAG_SKINNED_LAYOUT)
     raw_groups = []
     for _ in range(reader.u32()):
@@ -365,7 +385,8 @@ def _parse_mesh_psp(link, body):
         if vtype is None:
             continue
         stride, fields = ge.vertex_layout(vtype)
-        unique, order, positions, normals, uvs, triangles = {}, [], [], [], [], []
+        coloured = (vtype >> 2) & 7 == ge.COLOUR_4444
+        unique, order, positions, normals, uvs, colours, triangles = {}, [], [], [], [], bytearray(), []
         raw_order = []
         for prim, offset, count in draws:
             if offset + count * stride > len(stream):
@@ -383,6 +404,8 @@ def _parse_mesh_psp(link, body):
                 normals.extend(normal if normal else (0.0, 0.0, 0.0))
                 if uv:
                     uvs.extend(uv)
+                if coloured:
+                    colours += ge.vertex_colour(record, 0, fields)
         remap = [unique[bytes(record)] for record in raw_order]
         indices = []
         for a, b, c in triangles:
@@ -398,11 +421,15 @@ def _parse_mesh_psp(link, body):
             buffer["normals"] = struct.pack("<%df" % len(normals), *normals)
         if uvs:
             buffer["uvs"] = struct.pack("<%df" % len(uvs), *uvs)
+        if coloured:
+            buffer["colours"] = bytes(colours)
         if "weights" in fields:
             buffer["skinned"] = True
         mesh["groups"].append({"vb": len(mesh["vertex_buffers"]), "ib": len(mesh["index_buffers"]), "flags": 0,
                                "vertex_count": len(order), "first_index": 0, "face_count": len(indices) // 3,
-                               "material": slot if slot < len(mesh["material_names"]) else -1})
+                               "material": slot if not skinned and slot < len(mesh["material_names"]) else -1})
+        if skinned:
+            mesh["groups"][-1]["material_name"] = slot
         mesh["vertex_buffers"].append(buffer)
         mesh["index_buffers"].append({"count": len(indices), "data": struct.pack("<%dH" % len(indices), *indices)})
     return mesh
@@ -431,15 +458,38 @@ def parse_lod(body):
     return {"names": names, "user_define": user_define, "spheres": spheres, "boxes": boxes}
 
 
-def parse_skin_meshes(body):
-    """The names of the Mesh_Z objects a Skin_Z deforms: its body starts with them
-    (ImZouna's FUEL pattern). The rest (bones) is not needed to draw the rest pose."""
-    return Reader(body).names()
+def parse_skin(body, materials=True):
+    """What a Skin_Z says about drawing its rest pose: the names of the Mesh_Z objects it deforms and, for each of
+    them, the material name of each of its groups. That is the link name of a Material_Z the mesh lists, not the
+    name the pack knows it by. The PSP build has the first part only (`materials` False), as its meshes hold the
+    material names (parse_mesh_psp). Layout: bff's, github.com/widberg/bff."""
+    reader = Reader(body)
+    meshes, groups = reader.names(), []
+    if materials:
+        reader.skip_array(8)
+        for _bone in range(reader.u32()):
+            reader.u32()
+            for _blend in range(reader.u32()):
+                reader.take(2)
+                reader.skip_array(8)
+                reader.skip_array(8)
+        if reader.take(1)[0]:  # class ids of animations and sounds
+            reader.skip_array(8)
+            reader.skip_array(8)
+        reader.u32()
+        for _mesh in range(reader.u32()):
+            names = []
+            for _part in range(reader.u32()):
+                names.append(struct.unpack_from("<I", reader.take(40))[0])  # then 7 bones and an empty array
+                reader.skip_array(8)
+            groups.append(names)
+    return meshes, groups
 
 
 # --------------------------------------------------------------------------- Surface_Z
 SURFACE_PATCH_SIZE = 176
 SURFACE_EDGE = struct.Struct("<4H")
+SURFACE_PATCH_COLOURS = 136  # 4 x u16: indices into the surface's colours, corners in the same order
 SURFACE_PATCH_UVS = 152  # first of the 8 u16 texture coordinate indices of a patch
 
 
@@ -453,35 +503,41 @@ def parse_surface(body):
     has 8 indices into it (bff's `displacement_indices`, patch bytes 152 to 167): the first four are
     the diffuse coordinates of its corners P00, P10, P11, P01 (the order is inferred from where
     neighbouring patches meet), the last four a second set in an atlas, probably for a light map.
+    `colours` is the surface's list of vertex colours (R, G, B as f32 from 0 to 1). A patch names one for
+    each corner in `colour_indices` (bff's `color_indices`), in the same order; Up's code blends them over
+    the patch. Only Up and Toy Story 3 have any that are not white.
     The other arrays after the edges (normals, a draw table, a collision index) are skipped.
     """
     reader = Reader(body)
-    count = reader.u32()
-    points = [struct.unpack_from("<3f", body, reader.pos + 12 * i) for i in range(count)]
-    reader.take(12 * count)
+    points = reader.vectors()
     reader.skip_array(16)
     reader.skip_array(4)
     reader.skip_array(32)
     reader.skip_array(32)
-    patches = []
+    return _surface_patches(reader, points)
+
+
+def _surface_patches(reader, points):
+    body, patches = reader.data, []
     for _ in range(reader.u32()):
         record = reader.take(SURFACE_PATCH_SIZE)
         flags, _unknown, *edges = struct.unpack_from("<6H", record, 0)
         # The last word names the patch's MaterialAnim_Z; the game resolves it to the material whose
         # mask its surface tests read.
         patches.append({"flags": flags, "edges": edges,
+                        "colour_indices": struct.unpack_from("<4H", record, SURFACE_PATCH_COLOURS),
                         "uv_indices": struct.unpack_from("<4H", record, SURFACE_PATCH_UVS),
                         "material_anim": U32.unpack_from(record, SURFACE_PATCH_SIZE - 4)[0]})
     edges = [SURFACE_EDGE.unpack(reader.take(8)) for _ in range(reader.u32())]
     reader.skip_array(12)
-    reader.skip_array(12)
+    colours = reader.vectors()
     count = reader.u32()
     uvs = [struct.unpack_from("<2f", body, reader.pos + 8 * i) for i in range(count)]
     reader.take(8 * count)
     for size in (2, 32):
         reader.skip_array(size)
     reader.take(1)  # collision index follows when this flag is set; not needed to draw
-    return {"points": points, "patches": patches, "edges": edges, "uvs": uvs}
+    return {"points": points, "patches": patches, "edges": edges, "uvs": uvs, "colours": colours}
 
 
 # --------------------------------------------------------------------------- Spline_Z

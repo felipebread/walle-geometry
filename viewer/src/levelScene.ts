@@ -6,7 +6,8 @@
  *
  *  In the "texture" colour mode each material shows its diffuse texture tinted by its diffuse colour.
  *  Its render flags decide the rest: transparent (blended at the diffuse alpha), alpha-tested or
- *  additive; a bitmap with one-bit or full alpha is alpha-tested or blended as well. Parts without
+ *  additive; a bitmap with one-bit or full alpha is alpha-tested or blended as well. The colour of a point
+ *  is the game's: (diffuse x light + emission) x vertex colour x texture. Parts without
  *  texture coordinates, and materials without a texture, get the colour the "material" mode gives
  *  them. Textures are built the first time that mode is chosen. The game's material animations
  *  (blinking, scrolling, fading) are not applied: a material shows its stored state, so some additive
@@ -15,7 +16,7 @@ import {
   AdditiveBlending, Box3, BufferAttribute, BufferGeometry, Color, DoubleSide, Group, Matrix4, Mesh,
   MeshLambertMaterial, NormalBlending, SRGBColorSpace, type Texture,
 } from "three";
-import { checkGroupIndices, decodeFloats, decodeIndices, type Level, type LevelMesh } from "./levelFormat.ts";
+import { checkGroupIndices, decodeFloats, decodeIndices, decodeU8, type Level, type LevelMesh } from "./levelFormat.ts";
 import { buildTexture, withTransform } from "./textures.ts";
 
 export type ColourMode = "texture" | "plain" | "object" | "material";
@@ -47,10 +48,22 @@ const SINGLE_PASS = true;
 const PLAIN_COLOUR = 0x9fb2c6;
 const SURFACE_COLOUR = 0xc9b48c; // sand: surfaces are mostly ground
 
+/** three.js adds a material's emission after the texture; the games multiply it with the vertex colour and the texture. */
+function emitThroughTexture(shader: { fragmentShader: string }): void {
+  shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `
+    #ifdef USE_MAP
+      totalEmissiveRadiance *= sampledDiffuseColor.rgb;
+    #endif
+    #ifdef USE_COLOR
+      totalEmissiveRadiance *= vColor.rgb;
+    #endif`);
+}
+
 interface Part {
   geometry: BufferGeometry;
   slots: number[]; // level material index per material slot of the geometry, -1 for none
   textured: boolean; // has texture coordinates
+  coloured: boolean; // has vertex colours
 }
 
 /** What a material keeps besides its three.js state, so the opacity slider can be applied on top. */
@@ -86,12 +99,21 @@ export function reverseWinding(indices: Uint16Array, ranges: Iterable<{ first: n
   }
 }
 
+/** Vertex colours are multiplied with the texture as they are stored, as on the PSP. three.js multiplies linear
+ *  values, so each is converted like a texture's. */
+function colourAttribute(colours: Uint8Array): BufferAttribute {
+  const linear = Float32Array.from({ length: 256 }, (_, value) =>
+    value <= 10 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+  return new BufferAttribute(Float32Array.from(colours, (value) => linear[value]), 3);
+}
+
 function buildParts(mesh: LevelMesh): Part[] {
   // One geometry per (vertex buffer, index buffer) pair the groups use; groups become material slots.
   const parts = new Map<string, Part>();
   const positions = new Map<number, BufferAttribute>();
   const normals = new Map<number, BufferAttribute | null>();
   const uvs = new Map<number, BufferAttribute | null>();
+  const colours = new Map<number, BufferAttribute | null>();
   const indices = new Map<number, BufferAttribute>();
   for (const group of mesh.groups) {
     if (group.index_count === 0) continue;
@@ -103,6 +125,7 @@ function buildParts(mesh: LevelMesh): Part[] {
         positions.set(group.vb, new BufferAttribute(decodeFloats(vb.positions), 3));
         normals.set(group.vb, vb.normals ? new BufferAttribute(decodeFloats(vb.normals), 3) : null);
         uvs.set(group.vb, vb.uvs ? new BufferAttribute(decodeFloats(vb.uvs), 2) : null);
+        colours.set(group.vb, vb.colours ? colourAttribute(decodeU8(vb.colours)) : null);
       }
       if (!indices.has(group.ib)) {
         const values = decodeIndices(mesh.index_buffers[group.ib].indices);
@@ -117,8 +140,10 @@ function buildParts(mesh: LevelMesh): Part[] {
       if (normal) geometry.setAttribute("normal", normal);
       const uv = uvs.get(group.vb);
       if (uv) geometry.setAttribute("uv", uv);
+      const colour = colours.get(group.vb);
+      if (colour) geometry.setAttribute("color", colour);
       geometry.setIndex(indices.get(group.ib)!);
-      part = { geometry, slots: [], textured: Boolean(uv) };
+      part = { geometry, slots: [], textured: Boolean(uv), coloured: Boolean(colour) };
       parts.set(key, part);
     }
     let slot = part.slots.indexOf(group.material);
@@ -241,8 +266,9 @@ export class LevelScene {
       if (!materials) {
         const part = placement.part;
         materials = part.slots.map((slot) => (mode === "texture" && part.textured && this.texture(slot)
-          ? this.texturedMaterial(slot)
-          : this.material(this.colourFor(mode === "texture" ? "material" : mode, placement.mesh, slot))));
+          ? this.texturedMaterial(slot, part.coloured)
+          : mode === "texture" ? this.material(this.colourFor("material", placement.mesh, slot), slot, part.coloured)
+          : this.material(this.colourFor(mode, placement.mesh, slot))));
         perPart.set(placement.part, materials);
       }
       // Always a list, even for one slot: three.js ignores geometry.groups for a single material
@@ -273,8 +299,8 @@ export class LevelScene {
     return texture;
   }
 
-  private texturedMaterial(materialIndex: number): MeshLambertMaterial {
-    const key = `t${materialIndex}`;
+  private texturedMaterial(materialIndex: number, vertexColors: boolean): MeshLambertMaterial {
+    const key = `t${materialIndex}${vertexColors ? "v" : ""}`;
     let material = this.materials.get(key);
     if (!material) {
       const source = this.level.materials[materialIndex];
@@ -284,11 +310,12 @@ export class LevelScene {
       const additive = (flags & FLAG_ADDITIVE) !== 0;
       const transparent = (flags & FLAG_TRANSPARENT) !== 0;
       material = new MeshLambertMaterial({
-        map: this.texture(materialIndex), side: DoubleSide, forceSinglePass: SINGLE_PASS,
+        map: this.texture(materialIndex), side: DoubleSide, forceSinglePass: SINGLE_PASS, vertexColors,
         color: new Color().setRGB(diffuse[0], diffuse[1], diffuse[2], SRGBColorSpace),
         alphaTest: bitmap.transparency === "cutout" || (flags & FLAG_ALPHA_TEST) !== 0 ? 0.5 : 0,
         blending: additive ? AdditiveBlending : NormalBlending,
       });
+      this.emit(material, materialIndex);
       this.bases.set(material, {
         opacity: transparent ? Math.min(1, Math.max(0, diffuse[3])) : 1,
         blend: transparent || additive || bitmap.transparency === "blend",
@@ -314,12 +341,23 @@ export class LevelScene {
     return PLAIN_COLOUR;
   }
 
-  private material(colour: number): MeshLambertMaterial {
-    const key = `c${colour}`;
+  /** Give a material the emission of a level material, where that has one. */
+  private emit(material: MeshLambertMaterial, materialIndex: number): void {
+    const emission = this.level.materials[materialIndex]?.emission;
+    if (!emission) return;
+    material.emissive.setRGB(emission[0], emission[1], emission[2], SRGBColorSpace);
+    material.onBeforeCompile = emitThroughTexture;
+  }
+
+  /** A material of one colour; for the "texture" mode with the emission of a level material and vertex colours. */
+  private material(colour: number, emissionOf = -1, vertexColors = false): MeshLambertMaterial {
+    if (!this.level.materials[emissionOf]?.emission) emissionOf = -1;
+    const key = `c${colour}e${emissionOf}${vertexColors ? "v" : ""}`;
     let material = this.materials.get(key);
     if (!material) {
       // Both sides are drawn, so geometry is also visible from behind and from outside the level.
-      material = new MeshLambertMaterial({ color: colour, side: DoubleSide, forceSinglePass: SINGLE_PASS });
+      material = new MeshLambertMaterial({ color: colour, side: DoubleSide, forceSinglePass: SINGLE_PASS, vertexColors });
+      this.emit(material, emissionOf);
       this.materials.set(key, material);
     }
     return material;

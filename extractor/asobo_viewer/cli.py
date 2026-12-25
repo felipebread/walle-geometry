@@ -1,4 +1,4 @@
-"""Command line of the extractor. The WALL-E Level Viewer runs it to extract the levels; it also runs on its own."""
+"""Command line of the extractor. The Asobo Pixar Level Viewer runs it to extract the levels; it also runs on its own."""
 import argparse
 import importlib.util
 import json
@@ -21,7 +21,8 @@ def command_check(args, out):
         found = gamefolder.inspect(folder, platform)
         print("%-15s%s%s" % (label, folder, " (from %s)" % cfg.source if platform == "pc" else ""), file=out)
         if found["ok"]:
-            print("%-15s%d, all of the version this extractor reads" % ("level packs", found["packs"]), file=out)
+            print("%-15s%d of %s, all of the version this extractor reads"
+                  % ("level packs", found["packs"], ", ".join(found["games"])), file=out)
             print("%-15s%s" % ("story scripts", "found" if found["story"] else
                                "not found: mission and cutscene names will be missing"), file=out)
         else:
@@ -88,8 +89,7 @@ def command_extract(args, out):
     def on_event(kind, payload):
         if kind == "level_start" and as_json and payload[1] == 1:
             _emit(out, {"event": "start", "levels": payload[2], "output": cfg.output_dir,
-                        "story": any(os.path.isdir(os.path.join(folder, extract.story.STORY_FOLDER))
-                                     for folder in (cfg.game_dir, cfg.psp_dir) if folder)})
+                        "story": extract.has_story(cfg)})
         elif kind == "level_done":
             result, position, total = payload
             if as_json:
@@ -206,7 +206,7 @@ def _game_options(parser):
     parser.add_argument("--game", metavar="FOLDER",
                         help="the PC game's WORLD folder (or the game folder that holds it)")
     parser.add_argument("--psp", metavar="FOLDER",
-                        help="the PSP build's WORLD folder (or the folder around it): its levels as NAME.PSP")
+                        help="the PSP build's WORLD folder (or the folder around it); the names of its levels end in .PSP")
 
 
 def main(argv=None, out=None):

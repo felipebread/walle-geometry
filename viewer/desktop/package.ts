@@ -14,8 +14,8 @@ const keep = /^\/(dist|desktop-dist)(\/|$)|^\/package\.json$/;
 export const LEFT_OUT = new Set(["gui.py", "launch.py"]);
 const paths = await packager({
   dir: ".",
-  name: "WALL-E Level Viewer",
-  executableName: "WALL-E Level Viewer",
+  name: "Asobo Pixar Level Viewer",
+  executableName: "Asobo Pixar Level Viewer",
   platform: "win32",
   arch: "x64",
   out: "out",
@@ -25,7 +25,7 @@ const paths = await packager({
   icon: path.resolve("..", "release", "icon.ico"), // the .exe's icon; Windows shows it on the window and taskbar too
   ignore: (file: string) => file !== "" && !keep.test(file),
   appCopyright: "Public domain (the Unlicense); contains no game data",
-  win32metadata: { CompanyName: "walle-geometry", FileDescription: "WALL-E Level Viewer", ProductName: "WALL-E Level Viewer" },
+  win32metadata: { CompanyName: "felipebread", FileDescription: "Asobo Pixar Level Viewer", ProductName: "Asobo Pixar Level Viewer" },
 });
 
 /** The extractor's source only: Python files, no caches, no settings. */

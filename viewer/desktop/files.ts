@@ -1,9 +1,9 @@
-/** What the desktop window may load. Everything the page asks for goes through the `walle://`
+/** What the desktop window may load. Everything the page asks for goes through the `asobo-viewer://`
  *  scheme and this one function: the viewer's own built files, and the level files of one folder.
  *  Nothing else on the computer or the network is reachable. No Electron here, so tests run it in Node. */
 import path from "node:path";
 
-export const SCHEME = "walle";
+export const SCHEME = "asobo-viewer";
 export const APP_HOST = "app";
 export const START_URL = `${SCHEME}://${APP_HOST}/index.html`;
 const LEVEL_PREFIX = "/levelData/";
@@ -42,7 +42,7 @@ function contentType(file: string): string {
   return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? "application/octet-stream";
 }
 
-/** The file a `walle://app/...` URL stands for, or null when the URL is anything else.
+/** The file an `asobo-viewer://app/...` URL stands for, or null when the URL is anything else.
  *  `appDir` holds the built viewer; `levelDir` is the extractor's output folder, or null for none. */
 export function resolveRequest(url: string, appDir: string, levelDir: string | null): Target | null {
   let parsed: URL;

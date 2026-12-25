@@ -1,13 +1,15 @@
-/** Where level files come from: the level folder the app was opened with (walle://app/levelData/), or files picked on this computer.
+/** Where level files come from: the level folder the app was opened with (asobo-viewer://app/levelData/), or files picked on this computer.
  *  Either way the files stay on this computer. */
 
 export interface LevelEntry {
   name: string;
   /** In-game titles of the levels in this pack, when the manifest names them. */
   titles?: string[];
+  /** The game the level is from, when the manifest names it. */
+  game?: string;
   /** Story position from the manifest; entries without one sort after those with one. */
   order?: number;
-  /** The game build the level came from; PSP levels are listed as NAME.PSP beside the PC level of that name. */
+  /** The game build the level came from; PSP levels are listed with `.PSP` at the end. */
   platform?: "pc" | "psp";
   /** The text of the level file. */
   load(): Promise<string>;
@@ -17,7 +19,7 @@ const INDEX_FILES = new Set(["manifest.json", "coverage.json"]);
 
 interface Manifest {
   walle_geo_manifest: number;
-  levels: Record<string, { file: string; titles?: unknown; order?: unknown; platform?: unknown }>;
+  levels: Record<string, { file: string; titles?: unknown; order?: unknown; platform?: unknown; game?: unknown }>;
 }
 
 /** Levels listed by `levelData/manifest.json` of the app's level folder. Empty when there is none. */
@@ -34,6 +36,7 @@ export async function serverLevels(base = "levelData/"): Promise<LevelEntry[]> {
   return Object.keys(manifest.levels).sort().map((name) => ({
     name,
     titles: titleList(manifest.levels[name].titles),
+    game: typeof manifest.levels[name].game === "string" ? manifest.levels[name].game as string : undefined,
     order: typeof manifest.levels[name].order === "number" ? manifest.levels[name].order as number : undefined,
     platform: manifest.levels[name].platform === "psp" ? "psp" : undefined,
     async load() {
@@ -56,6 +59,25 @@ export function entryText(entry: LevelEntry): string {
 /** Story order first (as the manifest gives it), then the remaining packs by name. */
 export function sortEntries(entries: LevelEntry[]): LevelEntry[] {
   return [...entries].sort((a, b) => (a.order ?? Infinity) - (b.order ?? Infinity) || a.name.localeCompare(b.name));
+}
+
+/** The entry of a name, with or without the game's suffix: CO_PLANT finds CO_PLANT.WALLE, CO_PLANT.PSP finds
+ *  CO_PLANT.WALLE.PSP. */
+export function findEntry(entries: readonly LevelEntry[], wanted: string | undefined): LevelEntry | undefined {
+  return entries.find((entry) => entry.name === wanted) ??
+    entries.find((entry) => entry.name.replace(/\.(?!PSP$)\w+/, "") === wanted);
+}
+
+/** The sorted entries by game, for a list with a heading per game. One group without a heading when all are from one
+ *  game or none says which. */
+export function groupEntries(entries: LevelEntry[]): { game: string | null; entries: LevelEntry[] }[] {
+  const groups = new Map<string | null, LevelEntry[]>();
+  for (const entry of entries) {
+    const game = entry.game ?? null;
+    groups.set(game, [...(groups.get(game) ?? []), entry]);
+  }
+  if (groups.size < 2) return [{ game: null, entries }];
+  return [...groups].map(([game, found]) => ({ game, entries: found }));
 }
 
 /** Levels among files picked by the user (one file, several, or a whole output folder). From a

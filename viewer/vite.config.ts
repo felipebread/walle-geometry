@@ -10,7 +10,7 @@ const repoRoot = path.resolve(import.meta.dirname, "..");
 function levelData(): Plugin {
   const folder = levelDataFolder(repoRoot);
   return {
-    name: "walle-level-data",
+    name: "level-data",
     configureServer(server) {
       server.middlewares.use("/levelData", (request, response, next) => {
         let name: string;

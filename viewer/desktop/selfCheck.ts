@@ -10,11 +10,11 @@ import { expectedMenu, HELP_SCRIPT, menuProblems, type MenuSummary } from "./men
 import { windowTitle } from "./version.ts";
 
 const FORBIDDEN = [
-  "walle://app/../package.json",
-  "walle://app/%2e%2e/package.json",
-  "walle://app/levelData/..%2f..%2fpackage.json",
-  "walle://app/levelData/sub/level.json",
-  "walle://other/index.html",
+  "asobo-viewer://app/../package.json",
+  "asobo-viewer://app/%2e%2e/package.json",
+  "asobo-viewer://app/levelData/..%2f..%2fpackage.json",
+  "asobo-viewer://app/levelData/sub/level.json",
+  "asobo-viewer://other/index.html",
   "file:///C:/Windows/win.ini",
   "https://example.com/",
   "http://127.0.0.1:1/",
@@ -52,7 +52,7 @@ const HELP_PROBE = `(() => {
 })()`;
 
 /** The page's stored settings (src/main.ts, SETTINGS_KEY). */
-const PAGE_SETTINGS_KEY = "walle-level-viewer";
+const PAGE_SETTINGS_KEY = "asobo-viewer";
 
 /** Run in the page as if the user had pressed the fly key (the saved one, or the default F); a first-time notice is
  *  confirmed with its button. */

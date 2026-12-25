@@ -15,13 +15,16 @@ mission outside it may still be needed physically, for example to open a door. T
 and game-state lines do not make a mission required; they are kept as `effects` and shown next to
 it, because whether an ability is needed on a route is not in the scripts. Lines that name no mission
 (`... ALWAYS`) are ignored.
+
+Up and Toy Story 3 have the same scripts, but tell missions apart by chapter where WALL-E does by level
+(`UnlockNeed CHAPTER <chapter> MISSION <chapter> <mission>`; Chapters.tsc gives the packs of a chapter). Ratatouille has
+only Levels.tsc and Events.tsc, in the game folder itself. "Level" below stands for the chapter in Up and Toy Story 3.
 """
 import os
 import re
 
 from .zouna_hash import zouna_hash
 
-STORY_FOLDER = os.path.join("GameTsc", "Story")
 MISSION_TOKEN = re.compile(r"MISSION_[A-Za-z0-9_]+")
 
 
@@ -47,15 +50,33 @@ def _find(folder, *parts):
     return folder
 
 
+def script_folder(game_dir, game):
+    """The folder with the story scripts of `game` (games.Game) in a game install, or None when one of them is
+    missing. Only the game's own `story_folder` is looked at."""
+    folder = _find(game_dir, *game.story_folder)  # GAMETSC/STORY on the PSP disc
+    if folder is None:
+        return None
+    paths = [_find(folder, name + ".tsc") for name in game.story_scripts]
+    return folder if all(path is not None and os.path.isfile(path) for path in paths) else None
+
+
 GAME_STATES = {"STORYENDED": "ends the story", "GAMEENDED": "ends the game (the epilogue)"}
 
 
 class Story:
-    def __init__(self, levels="", events="", chapters="", rtc=""):
+    def __init__(self, levels="", events="", chapters="", rtc="", by_chapter=False):
         self.level_of_pack = {}   # pack name -> level name, as in Levels.tsc
         for words in _words(levels):
             if words[0].lower() == "addlevel" and len(words) >= 3:
                 self.level_of_pack.setdefault(words[2].upper(), words[1].upper())
+        if by_chapter:            # -> chapter name, as in Chapters.tsc
+            pack_of_level = {level: pack for pack, level in self.level_of_pack.items()}
+            self.level_of_pack = {}
+            for words in _words(chapters):
+                at = {"addchapter": 4, "addchapterlevel": 2}.get(words[0].lower())
+                if at is not None and len(words) > at:
+                    level = words[at].upper()
+                    self.level_of_pack.setdefault(pack_of_level.get(level, level), words[1].upper())
         self.mission_names = {zouna_hash(name): name.upper()
                               for name in MISSION_TOKEN.findall(events + "\n" + chapters + "\n" + levels)}
         self.prerequisites = {}   # (level, mission) -> {(level, mission)}
@@ -67,7 +88,7 @@ class Story:
                 continue
             if len(upper) >= 7 and upper[1] == "MISSION" and upper[4] == "MISSION":
                 self.prerequisites.setdefault((upper[2], upper[3]), set()).add((upper[5], upper[6]))
-            elif len(upper) >= 6 and upper[1] == "LEVEL" and upper[3] == "MISSION":
+            elif len(upper) >= 6 and upper[1] in ("LEVEL", "CHAPTER") and upper[3] == "MISSION":
                 self.level_unlocks.add((upper[4], upper[5]))
             elif len(upper) >= 6 and upper[1] in ("ABILITY", "CHAPTERJUSTENDED", "GAMESTATE") and upper[3] == "MISSION":
                 effect = {"ABILITY": "unlocks the %s ability" % words[2].lower(),
@@ -86,19 +107,16 @@ class Story:
         self._required = None
 
     @classmethod
-    def load(cls, game_dir):
+    def load(cls, game_dir, game):
         """Read the story scripts of a game install; None when they are not there."""
-        folder = _find(game_dir, *STORY_FOLDER.split(os.sep))   # GameTsc/Story, or GAMETSC/STORY on the PSP disc
+        folder = script_folder(game_dir, game)
         if folder is None:
             return None
         texts = {}
-        for name in ("Levels", "Events", "Chapters", "Rtc"):
-            path = _find(folder, name + ".tsc")
-            if path is None or not os.path.isfile(path):
-                return None
-            with open(path, encoding="latin-1") as handle:
+        for name in game.story_scripts:
+            with open(_find(folder, name + ".tsc"), encoding="latin-1") as handle:
                 texts[name.lower()] = handle.read()
-        return cls(**texts)
+        return cls(by_chapter=game.missions_by_chapter, **texts)
 
     def level(self, pack_name):
         return self.level_of_pack.get(pack_name.upper(), pack_name.upper())

@@ -15,6 +15,7 @@ export interface LevelVertexBuffer {
   positions: PackedArray;
   normals?: PackedArray;
   uvs?: PackedArray;       // f32 x 2: diffuse texture coordinates, (0, 0) at the image's top left
+  colours?: PackedArray;   // u8 x 3: vertex colours R, G, B; absent when all are white (Up, Toy Story 3)
   skinned?: boolean;
 }
 
@@ -63,6 +64,7 @@ export interface LevelMesh {
 export interface LevelMaterial {
   id: string;
   diffuse?: number[];
+  emission?: number[];     // R, G, B: light the material gives off itself; absent when black
   bitmap?: string | null;
   flags?: number;          // render flags: 0x20 transparent, 0x40 alpha test, 0x1000 additive (inferred)
   texture?: number;        // index into Level.bitmaps
@@ -109,7 +111,7 @@ export interface TriggerScene {
   scene: string;          // cutscene or movie name, e.g. CO_P_01
   kind: "cutscene" | "movie";
   when: string;           // the key in words
-  noskip: boolean | null; // null: not registered in Rtc.tsc, or registered both ways
+  noskip: boolean | null; // null: not registered in Rtc.tsc, or registered both ways; false in a game of ALWAYS_SKIPPABLE
   avoid: string;          // how a route relates to it, in words
 }
 
@@ -119,6 +121,7 @@ export interface LevelTrigger {
   category: string;       // legend group
   label: string;          // legend entry: first cutscene, else mission, else the category
   mission: string | null;
+  mission_title?: string; // the mission's title in the game, where it has one
   required: boolean | null; // in the unlock graph; null: unknown or no mission
   scenes: TriggerScene[];
   effects?: string[];     // what completing the mission causes (an ability, the end of a chapter or of the story)
@@ -146,10 +149,18 @@ export interface Coverage {
   problems: Record<string, number>;
 }
 
+/** The game of a level file that names none, and the one the viewer was made for: its notes on
+ *  skipping cutscenes and on collision describe it, and the other games are marked experimental. */
+export const FIRST_GAME = "WALL-E";
+
+/** The games in which every cutscene and movie can always be skipped. */
+export const ALWAYS_SKIPPABLE: readonly string[] = ["Ratatouille"];
+
 export interface Level {
   walle_geo_level: number;
   level: string;
   platform?: "pc" | "psp";  // the build the level came from; files written before the PSP support have none (PC)
+  game?: string;          // the game's name; files written before other games were supported have none (WALL-E)
   titles?: string[];      // in-game titles of the levels this pack holds
   source: { pack_sha256: string; pack_version: string; extractor: string };
   coverage: Coverage;
@@ -227,6 +238,7 @@ export function parseLevel(text: string): Level {
   if (level.titles !== undefined && !(Array.isArray(level.titles) && level.titles.every((title) => typeof title === "string"))) {
     fail("The level file's titles are not a list of names.");
   }
+  if (level.game !== undefined && typeof level.game !== "string") fail("The level file's game is not a name.");
   return level;
 }
 
@@ -259,6 +271,7 @@ function checkTrigger(trigger: LevelTrigger, index: number, nodeCount: number): 
   const ok = typeof trigger === "object" && trigger !== null && Number.isInteger(trigger.node) && trigger.node >= 0 &&
     trigger.node < nodeCount && typeof trigger.id === "string" && typeof trigger.category === "string" &&
     typeof trigger.label === "string" && (trigger.mission === null || typeof trigger.mission === "string") &&
+    (trigger.mission_title === undefined || typeof trigger.mission_title === "string") &&
     Array.isArray(trigger.properties) && trigger.properties.every((line) => typeof line === "string") &&
     Array.isArray(trigger.scenes) && trigger.scenes.every((scene) => typeof scene?.scene === "string" &&
       typeof scene.key === "string" && typeof scene.when === "string" && typeof scene.avoid === "string" &&
@@ -298,7 +311,8 @@ function checkMaterial(material: LevelMaterial, index: number, bitmapCount: numb
       material.texture < bitmapCount)) &&
     (material.uv_transform === undefined || isNumbers(material.uv_transform, 6)) &&
     (material.flags === undefined || isCount(material.flags)) &&
-    (material.diffuse === undefined || isNumbers(material.diffuse, 4));
+    (material.diffuse === undefined || isNumbers(material.diffuse, 4)) &&
+    (material.emission === undefined || isNumbers(material.emission, 3));
   if (!ok) fail(`Material ${index} is incomplete.`);
 }
 
@@ -337,7 +351,8 @@ function checkMesh(mesh: LevelMesh, index: number, materialCount: number): void 
   for (const vb of mesh.vertex_buffers) {
     if (!isCount(vb?.count) || !isPacked(vb.positions, "f32", 3 * vb.count) ||
         (vb.normals !== undefined && !isPacked(vb.normals, "f32", 3 * vb.count)) ||
-        (vb.uvs !== undefined && !isPacked(vb.uvs, "f32", 2 * vb.count))) {
+        (vb.uvs !== undefined && !isPacked(vb.uvs, "f32", 2 * vb.count)) ||
+        (vb.colours !== undefined && !isPacked(vb.colours, "u8", 3 * vb.count))) {
       fail(`Mesh ${index} has a vertex buffer whose arrays do not match its vertex count.`);
     }
   }

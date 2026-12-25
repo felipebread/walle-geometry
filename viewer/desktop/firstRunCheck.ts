@@ -47,10 +47,10 @@ export async function firstRunCheck(window: BrowserWindow, gameFolder: string, h
     // The page loads the level list by itself when the run is over; then open CO_PLANT.
     for (let waited = 0; waited < 30000; waited += 250) {
       await sleep(250);
-      if (await run<boolean>('[...document.getElementById("level").options].some(o => o.value === "CO_PLANT")')) break;
+      if (await run<boolean>('[...document.getElementById("level").options].some(o => o.value === "CO_PLANT.WALLE")')) break;
     }
-    await run<void>('(() => { const s = document.getElementById("level"); s.value = "CO_PLANT"; s.dispatchEvent(new Event("change")); })()');
-    for (let waited = 0; waited < 30000 && !/^Level: .*\(CO_PLANT\)/.test(finalStatus); waited += 250) {
+    await run<void>('(() => { const s = document.getElementById("level"); s.value = "CO_PLANT.WALLE"; s.dispatchEvent(new Event("change")); })()');
+    for (let waited = 0; waited < 30000 && !/^Level: .*\(CO_PLANT\.WALLE\)/.test(finalStatus); waited += 250) {
       await sleep(250);
       finalStatus = String(await run<string>('document.getElementById("status").textContent'));
     }
@@ -71,7 +71,7 @@ export async function firstRunCheck(window: BrowserWindow, gameFolder: string, h
     levels_extracted: status.levels,
     level_folder: status.levelFolder,
     opened: finalStatus.split("\n")[0] ?? "",
-    co_plant_drawn: /^Level: .*\(CO_PLANT\)/.test(finalStatus),
+    co_plant_drawn: /^Level: .*\(CO_PLANT\.WALLE\)/.test(finalStatus),
     setup_closed: await run<boolean>('document.getElementById("setup").hidden'),
     seconds: Math.round((Date.now() - started) / 1000),
     picture,
