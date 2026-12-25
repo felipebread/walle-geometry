@@ -2,7 +2,7 @@
 
 <h1>Asobo Pixar (PC, PSP) Level Viewer & Extractor</h1>
 
-<p><strong>Level extractor and viewer for Ratatouille, WALL-E, Up and Toy Story 3 by Asobo Studio, on PC and PSP.</strong><sup><sub> (not tested on DPC/DPP files used by other Asobo games. Not compatible with RTC and Model files, for now...)</sub></sup></p>
+<p><strong>DPC/DPP/DPS level extractor and viewer for Ratatouille, WALL-E, Up and Toy Story 3 by Asobo Studio, on PC and PSP.</strong><sup><sub> (Not yet compatible with BigFiles used by other Zouna games. Not compatible with RTC and Data files, for now...)</sub></sup></p>
 
 <p>Current build: <code>Version 1.2</code></p>
 
@@ -31,7 +31,7 @@
 - For PC levels, select **Choose the WORLD folder…** and pick the game's `WORLD` folder or the game folder containing it. For WALL-E on Steam, that is the inner `WALL E\WALL-E` folder, not the outer `WALL E`.
 - For PSP levels, select **Add the PSP's folder…** and pick the disc root, `PSP_GAME/USRDIR`, or its `WORLD` folder.
 
-You can select a PC game, a PSP game or both. Click **Extract levels** and wait for extraction to finish. Choose a level from the **Level** list; the list is grouped by game. To add another game, open **Level files…**, pick its folder and extract again: the levels already there stay. If Python was not found, install it and restart the viewer.
+You can select a PC game, a PSP game or both. Click **Extract levels** and wait for extraction to finish. Choose a level from the **Level** list; the list is grouped by game. To add another game, open **Level files…**, pick its folder and extract again: the levels already there stay extracted. If Python was not found, install it and restart the viewer.
 
 The viewer reads your game files without changing them and stores the extracted level files locally in a `levelData` folder next to the program. Nothing is uploaded. To use a different location, select **Another folder for the level files…** before extracting. Use **Level files…** in the viewer to extract again or add another game folder. You can cancel extraction; levels already extracted remain available. No game files or extracted levels are included in the download.
 
@@ -55,16 +55,16 @@ The viewer shows a static representation of the level. Skinned objects appear in
 
 ### Supported games
 
-| Game | Files | Shown as |
+| Game | Developer | Shown as |
 | --- | --- | --- |
-| Ratatouille (PC, experimental) | `.DPC` | `NAME.RAT` |
-| WALL-E (PC) | `.DPC` | `NAME.WALLE` |
-| WALL-E (PSP) | `.DPP` | `NAME.WALLE.PSP` |
-| Up (PC, experimental) | `.DPC` | `NAME.UP` |
-| Up (PSP, experimental) | `.DPS` | `NAME.UP.PSP` |
-| Toy Story 3 (PSP, experimental) | `.DPP` | `NAME.TS3.PSP` |
+| Ratatouille (PC, experimental) | Asobo Studio | `NAME.RAT` |
+| WALL-E (PC) | Asobo Studio | `NAME.WALLE` |
+| WALL-E (PSP) | Asobo Studio, Savage Entertainment | `NAME.WALLE.PSP` |
+| Up (PC, experimental) | Asobo Studio | `NAME.UP` |
+| Up (PSP, experimental) | Asobo Studio, Mad Monkey Studio | `NAME.UP.PSP` |
+| Toy Story 3 (PSP, experimental) | Asobo Studio | `NAME.TS3.PSP` |
 
-One version of each was tested; others may be refused as another version.
+Please note that Up unusually uses the `.DPS` file extension (meant for PlayStation 2 exports) in the PSP release of the game.
 
 ## Controls
 
